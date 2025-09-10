@@ -1,7 +1,7 @@
 // utils/auth.js
 
 // Mock credentials for testing
-const MOCK_USERNAME = "testuser";
+const MOCK_USERNAME = "shivangi";
 const MOCK_PASSWORD = "password123";
 
 /**

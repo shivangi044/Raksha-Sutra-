@@ -297,7 +297,7 @@ export default function Index() {
         <View style={styles.actionsSection}>
           <Text style={styles.sectionTitle}>Quick Actions</Text>
           <View style={styles.actionsGrid}>
-            <Pressable style={styles.actionCard} onPress={() => router.push("/new-trip")}>
+            <Pressable style={styles.actionCard} onPress={() => router.push("/register")}>
               <View style={[styles.actionIcon, { backgroundColor: "#EFF6FF" }]}>
                 <Ionicons name="add-circle" size={24} color="#3B82F6" />
               </View>
