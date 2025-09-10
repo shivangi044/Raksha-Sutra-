@@ -6,7 +6,7 @@ import { useFocusEffect } from "@react-navigation/native"
 import { LinearGradient } from "expo-linear-gradient"
 import { useRouter } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Alert, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native"
+import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native"
 import { AnimatedCircularProgress } from "react-native-circular-progress"
 
 export default function Index() {
@@ -16,6 +16,8 @@ export default function Index() {
   const [activeTrip, setActiveTrip] = useState(null)
   const [safetyScore, setSafetyScore] = useState(92)
   const [checkingAuth, setCheckingAuth] = useState(true)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [userAvatar, setUserAvatar] = useState(null)
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 0 })
   const [countdownPercent, setCountdownPercent] = useState(0)
   const initialRemainingRef = useRef(1)
@@ -27,7 +29,22 @@ export default function Index() {
 
   const checkLogin = useCallback(async () => {
     const token = await AsyncStorage.getItem("authToken")
-    const name = (await AsyncStorage.getItem("userName")) || "Traveler"
+    // Prefer explicit userName, fallback to name saved in userProfile, then default
+    let nameFromKey = await AsyncStorage.getItem("userName")
+    let nameFromProfile = null
+    try {
+      const profileRaw = await AsyncStorage.getItem("userProfile")
+      if (profileRaw) {
+        const profile = JSON.parse(profileRaw)
+        nameFromProfile = profile?.name || null
+        setUserAvatar(profile?.avatar || null)
+      } else {
+        setUserAvatar(null)
+      }
+    } catch {
+      setUserAvatar(null)
+    }
+    const name = nameFromKey || nameFromProfile || "Traveler"
     const loggedIn = !!token
     setIsLoggedIn(loggedIn)
     setUserName(name)
@@ -62,6 +79,7 @@ export default function Index() {
     await AsyncStorage.removeItem("userName")
     setIsLoggedIn(false)
     setActiveTrip(null)
+  setMenuOpen(false)
   }
 
   const handleLogin = async () => {
@@ -154,12 +172,6 @@ export default function Index() {
             </Pressable>
           </View>
         </LinearGradient>
-
-        {/* Emergency SOS Button - Always visible */}
-        {/* <Pressable style={styles.sosButton} onPress={() => router.push("/sos")}>
-          <Ionicons name="warning" size={24} color="#fff" />
-          <Text style={styles.sosButtonText}>SOS</Text>
-        </Pressable> */}
       </SafeAreaView>
     )
   }
@@ -167,16 +179,39 @@ export default function Index() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#F9FAFB" />
-      <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
         {/* Header Section */}
         <View style={styles.header}>
           <View>
             <Text style={styles.greeting}>Welcome back,</Text>
             <Text style={styles.userName}>{userName}</Text>
           </View>
-          <Pressable onPress={handleLogout} style={styles.profileButton}>
-            <Ionicons name="person-circle" size={40} color="#3B82F6" />
-          </Pressable>
+          <View style={{ position: "relative" }}>
+            <Pressable onPress={() => setMenuOpen((v) => !v)} style={styles.profileButton}>
+              {userAvatar ? (
+                <Image source={{ uri: userAvatar }} style={styles.profileAvatar} />
+              ) : (
+                <Ionicons name="person-circle" size={40} color="#3B82F6" />
+              )}
+            </Pressable>
+            {menuOpen ? (
+        <View style={styles.dropdown}>
+                <Pressable style={styles.dropdownItem} onPress={() => { setMenuOpen(false); router.push("/profile") }}>
+                  <Ionicons name="person" size={16} color="#1F2937" />
+                  <Text style={styles.dropdownText}>Profile</Text>
+                </Pressable>
+                <Pressable style={styles.dropdownItem} onPress={() => { setMenuOpen(false); router.push("/settings") }}>
+                  <Ionicons name="settings" size={16} color="#1F2937" />
+                  <Text style={styles.dropdownText}>Settings</Text>
+                </Pressable>
+                <View style={styles.dropdownDivider} />
+                <Pressable style={styles.dropdownItem} onPress={handleLogout}>
+                  <Ionicons name="log-out" size={16} color="#DC2626" />
+                  <Text style={[styles.dropdownText, { color: "#DC2626" }]}>Log out</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
         </View>
 
         {/* Trip content or empty state CTA */}
@@ -385,6 +420,14 @@ export default function Index() {
         </View>
       </ScrollView>
 
+      {/* Backdrop to close dropdown and ensure clicks work above ScrollView */}
+      {menuOpen ? (
+        <Pressable
+          onPress={() => setMenuOpen(false)}
+          style={[StyleSheet.absoluteFillObject, { zIndex: 999, backgroundColor: "transparent" }]}
+        />
+      ) : null}
+
       {/* Emergency SOS Button */}
       <Pressable style={styles.sosButton} onPress={() => router.push("/sos")}>
         <Ionicons name="warning" size={24} color="#fff" />
@@ -495,16 +538,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingTop: 20,
+    paddingTop: 50,
     paddingBottom: 30,
   },
   greeting: {
     fontSize: 16,
     color: "#6B7280",
     fontWeight: "500",
+    paddingTop:8,
+    
   },
   userName: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: "bold",
     color: "#1F2937",
     marginTop: 4,
@@ -512,6 +557,35 @@ const styles = StyleSheet.create({
   profileButton: {
     padding: 4,
   },
+  profileAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+  },
+  dropdown: {
+    position: "absolute",
+    right: 0,
+    top: 48,
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    paddingVertical: 6,
+    width: 160,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+  elevation: 12,
+  zIndex: 1001,
+  },
+  dropdownItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  dropdownText: { color: "#1F2937", fontSize: 14, fontWeight: "600" },
+  dropdownDivider: { height: 1, backgroundColor: "#F3F4F6", marginVertical: 4 },
 
   // Safety Score Card
   safetyCard: {
