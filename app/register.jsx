@@ -1,22 +1,23 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Dimensions,
-  Animated,
-  StatusBar,
-} from "react-native"
-import { useRouter } from "expo-router"
 import { Ionicons } from "@expo/vector-icons"
+import AsyncStorage from "@react-native-async-storage/async-storage"
+import { useRouter } from "expo-router"
+import { useEffect, useState } from "react"
+import {
+    Alert,
+    Animated,
+    Dimensions,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native"
 
 const { width, height } = Dimensions.get("window")
 
@@ -155,14 +156,35 @@ export default function Register() {
     }
   }
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     setIsLoading(true)
+    // Mock persist of active trip for home screen
+    try {
+      const contactsCount = (formData.contacts || []).length || 0
+      const parsedStart = (() => {
+        // accept DD/MM/YYYY or ISO-like string
+        const s = String(formData.startDate || "").trim()
+        if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
+          const [dd, mm, yyyy] = s.split("/")
+          return `${yyyy}-${mm}-${dd}T09:00:00`
+        }
+        return s || new Date(Date.now() + 24*3600*1000).toISOString()
+      })()
+      const trip = {
+        destination: formData.destination || "Your Destination",
+        startDate: parsedStart,
+        status: "active",
+        emergencyContacts: contactsCount,
+      }
+      await AsyncStorage.setItem("activeTrip", JSON.stringify(trip))
+    } catch {}
+
     setTimeout(() => {
       setIsLoading(false)
       Alert.alert("Success", "Registration completed successfully!", [
         { text: "OK", onPress: () => router.replace("/") },
       ])
-    }, 2000)
+    }, 800)
   }
 
   const sendOTP = (contactIndex) => {
