@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { loginUser } from "../utils/auth";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const { width, height } = Dimensions.get("window");
 
@@ -45,6 +46,14 @@ export default function LoginScreen({ navigation }) {
     try {
       const result = await loginUser(username, password);
       if (result.success) {
+        // Persist auth so Home (index.jsx) can detect logged-in state
+        try {
+          await AsyncStorage.setItem("authToken", result.data.token);
+          await AsyncStorage.setItem("userName", result.data.username || username.trim());
+        } catch (storageErr) {
+          // If storage fails, still navigate but Home may not reflect state
+          console.warn("Failed to persist auth:", storageErr);
+        }
         router.replace("/");
       } else {
         setErrorMsg(result.error);
