@@ -2,21 +2,22 @@
 
 import { Ionicons } from "@expo/vector-icons"
 import AsyncStorage from "@react-native-async-storage/async-storage"
+import DateTimePicker from "@react-native-community/datetimepicker"
 import { useRouter } from "expo-router"
 import { useEffect, useState } from "react"
 import {
-    Alert,
-    Animated,
-    Dimensions,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  Animated,
+  Dimensions,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native"
 
 const { width, height } = Dimensions.get("window")
@@ -52,7 +53,6 @@ export default function Register() {
     // Itinerary Section
     destination: "",
     startDate: "",
-    endDate: "",
     travelMode: "flight",
     bookings: [{ type: "flight", bookingId: "", notes: "" }],
 
@@ -63,6 +63,10 @@ export default function Register() {
   const [errors, setErrors] = useState({})
   const [isLoading, setIsLoading] = useState(false)
   const [focusedInput, setFocusedInput] = useState(null)
+  const [showStartPicker, setShowStartPicker] = useState(false) // iOS sheet
+  const [tempStartDate, setTempStartDate] = useState(new Date())
+  const [showStartDatePickerAndroid, setShowStartDatePickerAndroid] = useState(false)
+  const [showStartTimePickerAndroid, setShowStartTimePickerAndroid] = useState(false)
 
   const totalSteps = 3
 
@@ -73,6 +77,29 @@ export default function Register() {
       useNativeDriver: false,
     }).start()
   }, [currentStep])
+
+  // Poll for accepted invites and mark contacts as verified automatically
+  useEffect(() => {
+    let timer
+    const tick = async () => {
+      try {
+        const raw = (await AsyncStorage.getItem("emerInvites")) || "[]"
+        const invites = JSON.parse(raw)
+        const acceptedPhones = new Set(
+          (Array.isArray(invites) ? invites : []).filter((i) => i?.status === "accepted").map((i) => i?.contact?.phone)
+        )
+        if (acceptedPhones.size > 0) {
+          setFormData((prev) => {
+            const nextContacts = prev.contacts.map((c) => ({ ...c, verified: c.verified || acceptedPhones.has(c.phone) }))
+            return { ...prev, contacts: nextContacts }
+          })
+        }
+      } catch {}
+    }
+    timer = setInterval(tick, 3000)
+    tick()
+    return () => clearInterval(timer)
+  }, [])
 
   // Validation functions
   const validateAadhaar = (number) => {
@@ -117,9 +144,6 @@ export default function Register() {
         if (!formData.startDate) {
           stepErrors.startDate = "Start date is required"
         }
-        if (!formData.endDate) {
-          stepErrors.endDate = "End date is required"
-        }
         break
 
       case 3: // Emergency Contacts
@@ -160,6 +184,9 @@ export default function Register() {
     setIsLoading(true)
     // Mock persist of active trip for home screen
     try {
+  // Persist the full registration form for detail views
+  await AsyncStorage.setItem("registerForm", JSON.stringify(formData))
+
       const contactsCount = (formData.contacts || []).length || 0
       const parsedStart = (() => {
         // accept DD/MM/YYYY or ISO-like string
@@ -177,6 +204,8 @@ export default function Register() {
         emergencyContacts: contactsCount,
       }
       await AsyncStorage.setItem("activeTrip", JSON.stringify(trip))
+  // Also persist the startDate by itself for quick reads
+  await AsyncStorage.setItem("startDate", parsedStart)
     } catch {}
 
     setTimeout(() => {
@@ -187,21 +216,33 @@ export default function Register() {
     }, 800)
   }
 
-  const sendOTP = (contactIndex) => {
-    const updatedContacts = [...formData.contacts]
-    updatedContacts[contactIndex].otpSent = true
-    setFormData({ ...formData, contacts: updatedContacts })
-  Alert.alert("OTP Sent", `OTP sent to ${updatedContacts[contactIndex].phone}`)
-  }
-
-  const verifyOTP = (contactIndex) => {
-    const updatedContacts = [...formData.contacts]
-    if (updatedContacts[contactIndex].otp === "1234") {
-      updatedContacts[contactIndex].verified = true
+  // Invite flow instead of OTP: create a pending invite in AsyncStorage for the contact to accept in emercontact page
+  const sendInvite = async (contactIndex) => {
+    const contact = formData.contacts[contactIndex]
+    try {
+      const raw = (await AsyncStorage.getItem("emerInvites")) || "[]"
+      const list = JSON.parse(raw)
+      const invite = {
+        id: `${Date.now()}_${contact.phone}`,
+        status: "pending",
+        contact: { name: contact.name, phone: contact.phone },
+        sender: { name: "You", phone: "" },
+        trip: {
+          destination: formData.destination || "Your Destination",
+          startDate: formData.startDate || new Date(Date.now() + 3600 * 1000).toISOString(),
+          travelMode: formData.travelMode,
+        },
+        createdAt: new Date().toISOString(),
+      }
+      const next = Array.isArray(list) ? [...list, invite] : [invite]
+      await AsyncStorage.setItem("emerInvites", JSON.stringify(next))
+      Alert.alert("Invite Sent", `An invite has been sent to ${contact.phone}. They can accept it in their Emergency Center.`)
+      // Mark locally as "invited" for UI feedback
+      const updatedContacts = [...formData.contacts]
+      updatedContacts[contactIndex].otpSent = true
       setFormData({ ...formData, contacts: updatedContacts })
-      Alert.alert("Success", "Phone number verified!")
-    } else {
-      Alert.alert("Error", "Invalid OTP. Please try again.")
+    } catch (e) {
+      Alert.alert("Error", "Could not create invite. Please try again.")
     }
   }
 
@@ -447,9 +488,22 @@ export default function Register() {
           )}
         </View>
 
-        <View style={styles.dateRow}>
-          <View style={styles.dateInput}>
-            <Text style={styles.inputLabel}>Start Date</Text>
+        <View style={styles.inputWrapper}>
+          <Text style={styles.inputLabel}>Start Date & Time</Text>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              setFocusedInput("startDate")
+              const base = formData.startDate ? new Date(formData.startDate) : new Date()
+              setTempStartDate(base)
+              if (Platform.OS === "android") {
+                setShowStartDatePickerAndroid(true)
+              } else {
+                setShowStartPicker(true)
+              }
+            }}
+            accessibilityLabel="Open start date and time picker"
+          >
             <View
               style={[
                 styles.inputWithIcon,
@@ -457,54 +511,110 @@ export default function Register() {
                 errors.startDate && styles.inputError,
               ]}
             >
-              <TextInput
-                style={styles.input}
-                placeholder="DD/MM/YYYY"
-                placeholderTextColor={COLORS.gray}
-                value={formData.startDate}
-                onChangeText={(text) => setFormData({ ...formData, startDate: text })}
-                onFocus={() => setFocusedInput("startDate")}
-                onBlur={() => setFocusedInput(null)}
-                accessibilityLabel="Start date input"
-              />
+              <Text style={styles.input}>
+                {formData.startDate
+                  ? formatDisplayDate(new Date(formData.startDate))
+                  : "Select date & time"}
+              </Text>
               <Ionicons name="calendar" size={20} color={COLORS.primary} />
             </View>
-            {errors.startDate && (
-              <View style={styles.errorContainer}>
-                <Ionicons name="alert-circle" size={16} color={COLORS.error} />
-                <Text style={styles.errorText}>{errors.startDate}</Text>
-              </View>
-            )}
-          </View>
-          <View style={styles.dateInput}>
-            <Text style={styles.inputLabel}>End Date</Text>
-            <View
-              style={[
-                styles.inputWithIcon,
-                focusedInput === "endDate" && styles.inputFocused,
-                errors.endDate && styles.inputError,
-              ]}
-            >
-              <TextInput
-                style={styles.input}
-                placeholder="DD/MM/YYYY"
-                placeholderTextColor={COLORS.gray}
-                value={formData.endDate}
-                onChangeText={(text) => setFormData({ ...formData, endDate: text })}
-                onFocus={() => setFocusedInput("endDate")}
-                onBlur={() => setFocusedInput(null)}
-                accessibilityLabel="End date input"
-              />
-              <Ionicons name="calendar" size={20} color={COLORS.primary} />
+          </TouchableOpacity>
+          {errors.startDate && (
+            <View style={styles.errorContainer}>
+              <Ionicons name="alert-circle" size={16} color={COLORS.error} />
+              <Text style={styles.errorText}>{errors.startDate}</Text>
             </View>
-            {errors.endDate && (
-              <View style={styles.errorContainer}>
-                <Ionicons name="alert-circle" size={16} color={COLORS.error} />
-                <Text style={styles.errorText}>{errors.endDate}</Text>
-              </View>
-            )}
-          </View>
+          )}
         </View>
+
+        {Platform.OS === "android" && showStartDatePickerAndroid && (
+          <DateTimePicker
+            value={tempStartDate}
+            mode="date"
+            display="default"
+            minimumDate={new Date()}
+            onChange={(event, selectedDate) => {
+              setShowStartDatePickerAndroid(false)
+              if (event.type === "set" && selectedDate) {
+                const d = new Date(selectedDate)
+                // keep previously selected time
+                const h = tempStartDate.getHours()
+                const m = tempStartDate.getMinutes()
+                d.setHours(h, m, 0, 0)
+                setTempStartDate(d)
+                setShowStartTimePickerAndroid(true)
+              } else {
+                setFocusedInput(null)
+              }
+            }}
+          />
+        )}
+
+        {Platform.OS === "android" && showStartTimePickerAndroid && (
+          <DateTimePicker
+            value={tempStartDate}
+            mode="time"
+            display="default"
+            onChange={async (event, selectedTime) => {
+              setShowStartTimePickerAndroid(false)
+              setFocusedInput(null)
+              if (event.type === "set" && selectedTime) {
+                const d = new Date(tempStartDate)
+                d.setHours(selectedTime.getHours(), selectedTime.getMinutes(), 0, 0)
+                const iso = d.toISOString()
+                setFormData({ ...formData, startDate: iso })
+                try {
+                  await AsyncStorage.setItem("startDate", iso)
+                } catch {}
+                setErrors((prev) => ({ ...prev, startDate: undefined }))
+              }
+            }}
+          />
+        )}
+
+        {showStartPicker && Platform.OS === "ios" && (
+          <View style={styles.pickerOverlay}>
+            <TouchableOpacity style={styles.pickerBackdrop} activeOpacity={1} onPress={() => {
+              setFocusedInput(null)
+              setShowStartPicker(false)
+            }} />
+            <View style={styles.pickerSheet}>
+              <View style={styles.pickerHeader}>
+                <Text style={styles.pickerTitle}>Select start date & time</Text>
+                <View style={styles.pickerActions}>
+                  <TouchableOpacity onPress={() => {
+                    setFocusedInput(null)
+                    setShowStartPicker(false)
+                  }} accessibilityLabel="Cancel date selection">
+                    <Text style={styles.pickerActionText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={async () => {
+                    const iso = tempStartDate.toISOString()
+                    setFormData({ ...formData, startDate: iso })
+                    try {
+                      await AsyncStorage.setItem("startDate", iso)
+                    } catch {}
+                    setErrors((prev) => ({ ...prev, startDate: undefined }))
+                    setFocusedInput(null)
+                    setShowStartPicker(false)
+                  }} accessibilityLabel="Confirm date selection">
+                    <Text style={[styles.pickerActionText, styles.pickerActionPrimary]}>Done</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+              <DateTimePicker
+                value={tempStartDate}
+                mode="datetime"
+                display="spinner"
+                minimumDate={new Date()}
+                onChange={(event, date) => {
+                  if (date) setTempStartDate(date)
+                }}
+                style={styles.pickerControl}
+              />
+            </View>
+          </View>
+        )}
 
         <View style={styles.sectionWrapper}>
           <Text style={styles.sectionLabel}>Travel Mode</Text>
@@ -642,55 +752,35 @@ export default function Register() {
                 )}
               </View>
 
+              {/* Invite button shown until contact accepts from their app */}
               {!contact.verified && (
                 <TouchableOpacity
                   style={[
                     styles.otpButton,
                     (!contact.phone || !validatePhone(contact.phone)) && styles.otpButtonDisabled,
                   ]}
-                  onPress={() => sendOTP(index)}
+                  onPress={() => sendInvite(index)}
                   disabled={!contact.phone || !validatePhone(contact.phone)}
                   activeOpacity={0.8}
-                  accessibilityLabel={`${contact.otpSent ? "Resend" : "Send"} OTP for contact ${index + 1}`}
+                  accessibilityLabel={`${contact.otpSent ? "Resend" : "Send"} invite for contact ${index + 1}`}
                 >
                   <Ionicons name="shield-checkmark" size={16} color={COLORS.white} />
-                  <Text style={styles.otpButtonText}>{contact.otpSent ? "Resend OTP" : "Send OTP"}</Text>
+                  <Text style={styles.otpButtonText}>{contact.otpSent ? "Resend Invite" : "Send Invite"}</Text>
                 </TouchableOpacity>
               )}
             </View>
-
+            {/* After invite is sent, we show a waiting message until the contact accepts */}
             {contact.otpSent && !contact.verified && (
-              <View style={styles.otpContainer}>
-                <View style={styles.otpInputWrapper}>
-                  <Text style={styles.inputLabel}>Enter OTP</Text>
-                  <TextInput
-                    style={styles.otpInput}
-                    placeholder="4-digit OTP"
-                    placeholderTextColor={COLORS.gray}
-                    value={contact.otp}
-                    onChangeText={(text) => updateContact(index, "otp", text)}
-                    keyboardType="numeric"
-                    maxLength={4}
-                    textAlign="center"
-                    accessibilityLabel={`OTP input for contact ${index + 1}`}
-                  />
-                </View>
-                <TouchableOpacity
-                  style={styles.verifyButton}
-                  onPress={() => verifyOTP(index)}
-                  activeOpacity={0.8}
-                  accessibilityLabel={`Verify OTP for contact ${index + 1}`}
-                >
-                  <Ionicons name="checkmark" size={16} color={COLORS.white} />
-                  <Text style={styles.verifyButtonText}>Verify</Text>
-                </TouchableOpacity>
+              <View style={styles.verifiedContainer}>
+                <Ionicons name="time" size={20} color={COLORS.primary} />
+                <Text style={[styles.verifiedText, { color: COLORS.primary }]}>Waiting for contact to accept invite…</Text>
               </View>
             )}
 
             {contact.verified && (
               <View style={styles.verifiedContainer}>
                 <Ionicons name="checkmark-circle" size={20} color={COLORS.success} />
-                <Text style={styles.verifiedText}>Phone Number Verified Successfully!</Text>
+                <Text style={styles.verifiedText}>Contact accepted your invite. Updates will be shared.</Text>
               </View>
             )}
           </View>
@@ -777,6 +867,20 @@ export default function Register() {
       </View>
     </KeyboardAvoidingView>
   )
+}
+
+function pad2(n) { return n.toString().padStart(2, "0") }
+function formatDisplayDate(d) {
+  try {
+    const day = pad2(d.getDate())
+    const month = pad2(d.getMonth() + 1)
+    const year = d.getFullYear()
+    const hh = pad2(d.getHours())
+    const mm = pad2(d.getMinutes())
+    return `${day}/${month}/${year} ${hh}:${mm}`
+  } catch {
+    return "Select date & time"
+  }
 }
 
 const styles = StyleSheet.create({
@@ -983,13 +1087,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "500",
   },
-  dateRow: {
-    flexDirection: "row",
-    gap: 16,
-  },
-  dateInput: {
-    flex: 1,
-  },
+  dateRow: { flexDirection: "column" },
+  dateInput: { flex: 1 },
   sectionWrapper: {
     gap: 16,
   },
@@ -1270,5 +1369,58 @@ const styles = StyleSheet.create({
   },
   loadingSpinner: {
     marginRight: 8,
+  },
+  // iOS picker overlay styles
+  pickerOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.3)",
+  },
+  pickerBackdrop: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  },
+  pickerSheet: {
+    backgroundColor: COLORS.white,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingBottom: 24,
+    overflow: "hidden",
+  },
+  pickerHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.lightGray,
+  },
+  pickerTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: COLORS.secondary,
+  },
+  pickerActions: {
+    flexDirection: "row",
+    gap: 16,
+  },
+  pickerActionText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: COLORS.darkGray,
+  },
+  pickerActionPrimary: {
+    color: COLORS.primary,
+  },
+  pickerControl: {
+    backgroundColor: COLORS.white,
   },
 })

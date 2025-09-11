@@ -20,6 +20,9 @@ export default function Index() {
   const [userAvatar, setUserAvatar] = useState(null)
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 0 })
   const [countdownPercent, setCountdownPercent] = useState(0)
+  // Emergency Center state
+  const [myPhone, setMyPhone] = useState("")
+  const [myInvites, setMyInvites] = useState([])
   const initialRemainingRef = useRef(1)
   const tripHasStarted = (() => {
     if (!activeTrip?.startDate) return false
@@ -71,6 +74,7 @@ export default function Index() {
     useCallback(() => {
       // Re-check auth each time Home gains focus
       checkLogin()
+  loadEmergencyContext()
     }, [checkLogin])
   )
 
@@ -88,6 +92,24 @@ export default function Index() {
     setIsLoggedIn(true)
     setUserName("Alex Johnson")
   }
+
+  const loadEmergencyContext = useCallback(async () => {
+    try {
+      const phone = (await AsyncStorage.getItem("emerMyPhone")) || ""
+      setMyPhone(phone)
+      const raw = (await AsyncStorage.getItem("emerInvites")) || "[]"
+      const list = JSON.parse(raw)
+  // Mock: show all invites regardless of number
+  const all = Array.isArray(list) ? list : []
+  setMyInvites(all)
+    } catch {
+      setMyInvites([])
+    }
+  }, [])
+
+  useEffect(() => {
+    loadEmergencyContext()
+  }, [loadEmergencyContext])
 
   // Delete current (mock) trip
   const deleteTrip = async () => {
@@ -265,7 +287,9 @@ export default function Index() {
             ) : (
               <View style={styles.safetyInfoCard}>
                 <View style={styles.safetyInfoHeader}>
-                  <Ionicons name="information-circle" size={22} color="#1D4ED8" />
+                  <View style={styles.safetyInfoIcon}>
+                    <Ionicons name="information-circle" size={20} color="#1D4ED8" />
+                  </View>
                   <Text style={styles.safetyInfoTitle}>Safety score available once your trip starts</Text>
                 </View>
                 <Text style={styles.safetyInfoText}>We’ll begin calculating your safety metrics when tracking begins.</Text>
@@ -273,7 +297,12 @@ export default function Index() {
             )}
 
             {/* Active Trip Section */}
-            <View style={styles.tripCard}>
+            <Pressable
+              style={styles.tripCard}
+              accessibilityRole="button"
+              accessibilityLabel="View active trip details"
+              onPress={() => router.push("/tripdet")}
+            >
               <View style={styles.tripHeader}>
                 <Text style={styles.tripTitle}>Active Trip</Text>
                 <View style={styles.statusBadge}>
@@ -293,7 +322,7 @@ export default function Index() {
                   <Text style={styles.statText}>Tracking active</Text>
                 </View>
               </View>
-            </View>
+            </Pressable>
 
             {/* Trip Countdown (Mock Realtime) */}
             {activeTrip?.startDate ? (
@@ -392,6 +421,14 @@ export default function Index() {
               <Text style={styles.actionSubtitle}>Emergency list</Text>
             </Pressable>
 
+            <Pressable style={styles.actionCard} onPress={() => router.push("/emercontact")}>
+              <View style={[styles.actionIcon, { backgroundColor: "#E0E7FF" }]}>
+                <Ionicons name="shield" size={24} color="#4F46E5" />
+              </View>
+              <Text style={styles.actionTitle}>Emergency Center</Text>
+              <Text style={styles.actionSubtitle}>Invites & updates</Text>
+            </Pressable>
+
             <Pressable style={styles.actionCard} onPress={() => router.push("/safety-rules")}>
               <View style={[styles.actionIcon, { backgroundColor: "#FEF3C7" }]}>
                 <Ionicons name="shield" size={24} color="#F59E0B" />
@@ -417,6 +454,45 @@ export default function Index() {
             <Ionicons name="bulb" size={20} color="#F59E0B" />
             <Text style={styles.tipText}>Always share your trip details with trusted contacts before traveling</Text>
           </View>
+        </View>
+
+        {/* Journeys where you're an Emergency Contact (mock: show all invites) */}
+        <View style={styles.emerSection}>
+          <View style={styles.emerHeader}>
+            <Text style={styles.sectionTitle}>Your Journeys as Emergency Contact</Text>
+            <Pressable style={styles.emerLink} onPress={() => router.push("/emercontact")}>
+              <Ionicons name="open" size={14} color="#4F46E5" />
+              <Text style={styles.emerLinkText}>Open Center</Text>
+            </Pressable>
+          </View>
+          {myInvites.length === 0 ? (
+            <View style={styles.emerEmpty}>
+              <Ionicons name="mail-open" size={22} color="#9CA3AF" />
+              <Text style={styles.emerEmptyText}>No invites yet. Create one from Register.</Text>
+            </View>
+          ) : (
+            <View style={{ gap: 10 }}>
+              {myInvites.slice(0, 3).map((inv) => (
+                <Pressable key={inv.id} style={styles.emerCard} onPress={() => router.push("/emercontact")}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <Ionicons name="person-circle" size={20} color="#4F46E5" />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.emerTitle}>{inv?.sender?.name || "Traveler"} • {String(inv?.trip?.travelMode || "").toUpperCase()}</Text>
+                      <Text style={styles.emerSub}>{inv?.trip?.destination}</Text>
+                    </View>
+                    <View style={[styles.emerBadge, inv.status === "accepted" ? styles.emerBadgeOk : styles.emerBadgePending]}>
+                      <Text style={styles.emerBadgeText}>{inv.status}</Text>
+                    </View>
+                  </View>
+                </Pressable>
+              ))}
+              {myInvites.length > 3 ? (
+                <Pressable style={styles.emerMore} onPress={() => router.push("/emercontact")}>
+                  <Text style={styles.emerMoreText}>View all {myInvites.length} invites</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
         </View>
       </ScrollView>
 
@@ -617,28 +693,43 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
   },
   safetyInfoCard: {
-    backgroundColor: "#EFF6FF",
-    borderRadius: 12,
-    padding: 16,
-    marginHorizontal: 16,
-    marginBottom: 16,
-    borderLeftWidth: 4,
-    borderLeftColor: "#3B82F6",
+    backgroundColor: "#F8FAFF",
+    borderRadius: 16,
+    padding: 18,
+    marginHorizontal: 8,
+    marginVertical: 8,
+    borderWidth: 1,
+    borderColor: "#E0EAFF",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   safetyInfoHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    marginBottom: 6,
+    gap: 10,
+    marginBottom: 8,
   },
   safetyInfoTitle: {
     color: "#1D4ED8",
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "700",
+    flexShrink: 1,
   },
   safetyInfoText: {
-    color: "#1E3A8A",
+    color: "#334155",
     fontSize: 13,
+    lineHeight: 18,
+  },
+  safetyInfoIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#E8F0FF",
+    alignItems: "center",
+    justifyContent: "center",
   },
 
   // Empty state CTA
@@ -829,6 +920,57 @@ const styles = StyleSheet.create({
     color: "#92400E",
     lineHeight: 20,
   },
+  // Emergency Center section
+  emerSection: {
+    marginBottom: 100,
+  },
+  emerHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  emerLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#EEF2FF",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  emerLinkText: { color: "#4F46E5", fontSize: 12, fontWeight: "700" },
+  emerEmpty: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#F9FAFB",
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  emerEmptyText: { color: "#6B7280", fontSize: 13 },
+  emerCard: {
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  emerTitle: { color: "#111827", fontWeight: "700" },
+  emerSub: { color: "#6B7280", fontSize: 12, marginTop: 2 },
+  emerBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999 },
+  emerBadgeOk: { backgroundColor: "#DCFCE7" },
+  emerBadgePending: { backgroundColor: "#E0E7FF" },
+  emerBadgeText: { color: "#065F46", fontSize: 11, fontWeight: "800" },
+  emerMore: { alignItems: "center", marginTop: 6 },
+  emerMoreText: { color: "#4F46E5", fontWeight: "700" },
 
   // Countdown Card
   countdownCard: {
