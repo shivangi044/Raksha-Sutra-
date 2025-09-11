@@ -11,6 +11,7 @@ export default function RootLayout() {
   <Stack.Screen name="profile" options={{ title: "Profile" }} />
   <Stack.Screen name="settings" options={{ title: "Settings" }} />
   <Stack.Screen name="tripdet" options={{ title: "Trip Details" }} />
+  <Stack.Screen name="history" options={{ title: "Trip History" }} />
       <Stack.Screen 
         name="sos" 
         options={{ 

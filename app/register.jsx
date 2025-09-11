@@ -206,6 +206,25 @@ export default function Register() {
       await AsyncStorage.setItem("activeTrip", JSON.stringify(trip))
   // Also persist the startDate by itself for quick reads
   await AsyncStorage.setItem("startDate", parsedStart)
+
+      // Append to trip history as a scheduled trip so History screen shows it
+      try {
+        const histRaw = (await AsyncStorage.getItem("tripHistory")) || "[]"
+        const hist = Array.isArray(JSON.parse(histRaw)) ? JSON.parse(histRaw) : []
+        const historyItem = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          startPoint: formData?.countryOfIssuance || "Unknown",
+          endPoint: formData.destination || trip.destination,
+          destination: formData.destination || trip.destination,
+          startDate: parsedStart,
+          travelMode: formData.travelMode,
+          efirCount: 0,
+          sosCount: 0,
+          status: "scheduled",
+        }
+        const nextHist = [historyItem, ...hist].slice(0, 50) // keep last 50
+        await AsyncStorage.setItem("tripHistory", JSON.stringify(nextHist))
+      } catch {}
     } catch {}
 
     setTimeout(() => {

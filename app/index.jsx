@@ -113,6 +113,29 @@ export default function Index() {
 
   // Delete current (mock) trip
   const deleteTrip = async () => {
+    try {
+      const tRaw = await AsyncStorage.getItem("activeTrip")
+      if (tRaw) {
+        const t = JSON.parse(tRaw)
+        const histRaw = (await AsyncStorage.getItem("tripHistory")) || "[]"
+        let hist = []
+        try { hist = JSON.parse(histRaw) } catch { hist = [] }
+        const completed = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
+          startPoint: "Unknown",
+          endPoint: t?.destination || "Destination",
+          destination: t?.destination || "Destination",
+          startDate: t?.startDate || null,
+          endDate: new Date().toISOString(),
+          travelMode: "unknown",
+          efirCount: 0,
+          sosCount: 0,
+          status: "completed",
+        }
+        const next = [completed, ...(Array.isArray(hist) ? hist : [])].slice(0, 50)
+        await AsyncStorage.setItem("tripHistory", JSON.stringify(next))
+      }
+    } catch {}
     await AsyncStorage.removeItem("activeTrip")
     setActiveTrip(null)
   }
