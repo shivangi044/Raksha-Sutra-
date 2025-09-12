@@ -52,6 +52,16 @@ export default function Index() {
     setIsLoggedIn(loggedIn)
     setUserName(name)
 
+    // Load safety score from AsyncStorage
+    try {
+      const storedSafetyScore = await AsyncStorage.getItem("safetyScore")
+      if (storedSafetyScore) {
+        setSafetyScore(parseInt(storedSafetyScore))
+      }
+    } catch (e) {
+      console.log("Error loading safety score:", e)
+    }
+
     // Mock logic: read any previously stored trip; do not auto-create one
     if (loggedIn) {
       try {

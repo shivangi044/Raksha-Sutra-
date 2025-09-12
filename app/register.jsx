@@ -230,7 +230,7 @@ export default function Register() {
     setTimeout(() => {
       setIsLoading(false)
       Alert.alert("Success", "Registration completed successfully!", [
-        { text: "OK", onPress: () => router.replace("/") },
+        { text: "OK", onPress: () => router.replace("/safety") },
       ])
     }, 800)
   }
