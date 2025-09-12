@@ -73,16 +73,35 @@ const SafetyAssessment = () => {
   ];
 
   const districtsByState = {
-    'Delhi': ['Central Delhi', 'East Delhi', 'New Delhi', 'North Delhi', 'North East Delhi', 'North West Delhi', 'Shahdara', 'South Delhi', 'South East Delhi', 'South West Delhi', 'West Delhi'],
-    'Maharashtra': ['Mumbai', 'Pune', 'Nagpur', 'Nashik', 'Aurangabad', 'Solapur', 'Thane', 'Kolhapur'],
-    'Karnataka': ['Bangalore Urban', 'Mysore', 'Hubli-Dharwad', 'Mangalore', 'Belgaum', 'Gulbarga'],
-    'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem', 'Erode'],
-    'West Bengal': ['Kolkata', 'Howrah', 'Darjeeling', 'Siliguri', 'Durgapur', 'Asansol'],
-    'Uttar Pradesh': ['Lucknow', 'Kanpur', 'Ghaziabad', 'Agra', 'Meerut', 'Varanasi', 'Allahabad', 'Bareilly'],
-    'Rajasthan': ['Jaipur', 'Jodhpur', 'Udaipur', 'Kota', 'Bikaner', 'Ajmer'],
-    'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Bhavnagar', 'Jamnagar'],
-    'Haryana': ['Gurugram', 'Faridabad', 'Panipat', 'Ambala', 'Yamunanagar', 'Rohtak'],
-    'Punjab': ['Ludhiana', 'Amritsar', 'Jalandhar', 'Patiala', 'Bathinda', 'Mohali']
+    'Andhra Pradesh': ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Nellore', 'Kurnool'],
+    'Arunachal Pradesh': ['Itanagar', 'Naharlagun', 'Pasighat', 'Tezpur', 'Bomdila'],
+    'Assam': ['Guwahati', 'Silchar', 'Dibrugarh', 'Jorhat', 'Nagaon'],
+    'Bihar': ['Patna', 'Gaya', 'Bhagalpur', 'Muzaffarpur', 'Darbhanga'],
+    'Chhattisgarh': ['Raipur', 'Bhilai', 'Korba', 'Bilaspur', 'Durg'],
+    'Delhi': ['Central Delhi', 'East Delhi', 'New Delhi', 'North Delhi', 'South Delhi'],
+    'Goa': ['North Goa', 'South Goa', 'Panaji', 'Margao', 'Vasco da Gama'],
+    'Gujarat': ['Ahmedabad', 'Surat', 'Vadodara', 'Rajkot', 'Bhavnagar'],
+    'Haryana': ['Gurugram', 'Faridabad', 'Panipat', 'Ambala', 'Yamunanagar'],
+    'Himachal Pradesh': ['Shimla', 'Dharamshala', 'Solan', 'Mandi', 'Kullu'],
+    'Jharkhand': ['Ranchi', 'Jamshedpur', 'Dhanbad', 'Bokaro', 'Deoghar'],
+    'Karnataka': ['Bangalore Urban', 'Mysore', 'Hubli-Dharwad', 'Mangalore', 'Belgaum'],
+    'Kerala': ['Thiruvananthapuram', 'Kochi', 'Kozhikode', 'Thrissur', 'Kollam'],
+    'Madhya Pradesh': ['Bhopal', 'Indore', 'Gwalior', 'Jabalpur', 'Ujjain'],
+    'Maharashtra': ['Mumbai', 'Pune', 'Nagpur', 'Nashik', 'Aurangabad'],
+    'Manipur': ['Imphal West', 'Imphal East', 'Thoubal', 'Bishnupur', 'Churachandpur'],
+    'Meghalaya': ['East Khasi Hills', 'West Khasi Hills', 'Ri Bhoi', 'East Garo Hills', 'West Garo Hills'],
+    'Mizoram': ['Aizawl', 'Lunglei', 'Champhai', 'Kolasib', 'Serchhip'],
+    'Nagaland': ['Kohima', 'Dimapur', 'Mokokchung', 'Tuensang', 'Wokha'],
+    'Odisha': ['Bhubaneswar', 'Cuttack', 'Rourkela', 'Berhampur', 'Sambalpur'],
+    'Punjab': ['Ludhiana', 'Amritsar', 'Jalandhar', 'Patiala', 'Bathinda'],
+    'Rajasthan': ['Jaipur', 'Jodhpur', 'Udaipur', 'Kota', 'Bikaner'],
+    'Sikkim': ['Gangtok', 'Namchi', 'Gyalshing', 'Mangan', 'Soreng'],
+    'Tamil Nadu': ['Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem'],
+    'Telangana': ['Hyderabad', 'Warangal', 'Nizamabad', 'Khammam', 'Karimnagar'],
+    'Tripura': ['Agartala', 'Dharmanagar', 'Udaipur', 'Kailashahar', 'Belonia'],
+    'Uttar Pradesh': ['Lucknow', 'Kanpur', 'Ghaziabad', 'Agra', 'Meerut'],
+    'Uttarakhand': ['Dehradun', 'Haridwar', 'Roorkee', 'Haldwani', 'Rishikesh'],
+    'West Bengal': ['Kolkata', 'Howrah', 'Darjeeling', 'Siliguri', 'Durgapur']
   };
 
   const timeOfDayOptions = [
@@ -204,20 +223,28 @@ const SafetyAssessment = () => {
 
         <View style={styles.inputGroup}>
           <Text style={styles.inputLabel}>District</Text>
-          <View style={styles.pickerContainer}>
+          <View style={[styles.pickerContainer, !assessmentData.state && styles.disabledPickerContainer]}>
             <Picker
               selectedValue={assessmentData.district}
-              onValueChange={(value) => setAssessmentData({
-                ...assessmentData,
-                district: value
-              })}
-              enabled={assessmentData.state && districtsByState[assessmentData.state]}
-              style={styles.picker}
+              onValueChange={(value) => {
+                if (assessmentData.state) {
+                  setAssessmentData({
+                    ...assessmentData,
+                    district: value
+                  });
+                }
+              }}
+              style={[styles.picker, !assessmentData.state && styles.disabledPicker]}
             >
-              <Picker.Item label="Select District" value="" />
-              {assessmentData.state && districtsByState[assessmentData.state]?.map(district => (
-                <Picker.Item key={district} label={district} value={district} />
-              ))}
+              <Picker.Item 
+                label={assessmentData.state ? "Select District" : "Select State First"} 
+                value="" 
+              />
+              {assessmentData.state && districtsByState[assessmentData.state] && 
+                districtsByState[assessmentData.state].map(district => (
+                  <Picker.Item key={district} label={district} value={district} />
+                ))
+              }
             </Picker>
           </View>
         </View>
@@ -458,7 +485,7 @@ const SafetyAssessment = () => {
   const renderResultsStep = () => (
     <View style={styles.stepContainer}>
       <View style={styles.headerContainer}>
-        <View style={[styles.iconContainer, { backgroundColor: COLORS.success + '20' }]}>
+        <View style={[styles.iconContainer, { backgroundColor: 'rgba(72, 187, 120, 0.2)' }]}>
           <Ionicons name="shield-checkmark" size={40} color={COLORS.success} />
         </View>
         <Text style={styles.stepTitle}>Trip Safety Score</Text>
@@ -551,7 +578,7 @@ const SafetyAssessment = () => {
   const renderLoadingStep = () => (
     <View style={styles.stepContainer}>
       <View style={styles.headerContainer}>
-        <View style={[styles.iconContainer, { backgroundColor: COLORS.primary + '20' }]}>
+        <View style={[styles.iconContainer, { backgroundColor: 'rgba(102, 126, 234, 0.2)' }]}>
           <ActivityIndicator size="large" color={COLORS.primary} />
         </View>
         <Text style={styles.stepTitle}>Analyzing Safety Conditions</Text>
@@ -726,7 +753,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: COLORS.primary + '20',
+    backgroundColor: 'rgba(102, 126, 234, 0.2)',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
@@ -761,8 +788,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: COLORS.white,
   },
+  disabledPickerContainer: {
+    backgroundColor: COLORS.lightGray,
+    opacity: 0.6,
+  },
   picker: {
     height: 50,
+  },
+  disabledPicker: {
+    color: COLORS.gray,
   },
   buttonContainer: {
     marginTop: 24,
@@ -810,7 +844,7 @@ const styles = StyleSheet.create({
   },
   selectedOption: {
     borderColor: COLORS.primary,
-    backgroundColor: COLORS.primary + '10',
+    backgroundColor: 'rgba(102, 126, 234, 0.1)',
   },
   optionIcon: {
     fontSize: 24,
@@ -962,9 +996,9 @@ const styles = StyleSheet.create({
     textTransform: 'capitalize',
   },
   recommendationsCard: {
-    backgroundColor: COLORS.primary + '10',
+    backgroundColor: 'rgba(102, 126, 234, 0.1)',
     borderWidth: 1,
-    borderColor: COLORS.primary + '30',
+    borderColor: 'rgba(102, 126, 234, 0.3)',
     borderRadius: 12,
     padding: 24,
     marginBottom: 24,
@@ -1005,9 +1039,9 @@ const styles = StyleSheet.create({
     color: COLORS.gray,
   },
   infoCard: {
-    backgroundColor: COLORS.primary + '10',
+    backgroundColor: 'rgba(102, 126, 234, 0.1)',
     borderWidth: 1,
-    borderColor: COLORS.primary + '30',
+    borderColor: 'rgba(102, 126, 234, 0.3)',
     borderRadius: 12,
     padding: 16,
   },
