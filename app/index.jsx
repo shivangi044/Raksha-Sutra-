@@ -222,7 +222,7 @@ export default function Index() {
             <Pressable style={styles.primaryButton} onPress={() => router.push("/login")}>
               <Text style={styles.primaryButtonText}>Sign In</Text>
             </Pressable>
-            <Pressable style={styles.secondaryButton} onPress={() => router.push("/register")}>
+            <Pressable style={styles.secondaryButton} onPress={() => router.push("/signup")}>
               <Text style={styles.secondaryButtonText}>Create Account</Text>
             </Pressable>
           </View>
@@ -437,7 +437,7 @@ export default function Index() {
                 <Text style={styles.actionSubtitle}>Remove current</Text>
               </Pressable>
             ) : (
-              <Pressable style={styles.actionCard} onPress={() => router.push("/register")}>
+              <Pressable style={styles.actionCard} onPress={() => router.push("/signup")}>
                 <View style={[styles.actionIcon, { backgroundColor: "#EFF6FF" }]}>
                   <Ionicons name="add-circle" size={24} color="#3B82F6" />
                 </View>

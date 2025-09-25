@@ -1,20 +1,20 @@
-import React, { useState, useEffect } from "react";
 import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 
-import {
-  Animated,
-  Dimensions,
-  KeyboardAvoidingView,
-  Platform,
-  SafeAreaView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { loginUser } from "../utils/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+    Animated,
+    Dimensions,
+    KeyboardAvoidingView,
+    Platform,
+    SafeAreaView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
+} from "react-native";
+import { loginDjango } from "../utils/api";
 
 const { width, height } = Dimensions.get("window");
 
@@ -45,22 +45,21 @@ export default function LoginScreen({ navigation }) {
     setErrorMsg("");
 
     try {
-      const result = await loginUser(username, password);
-      if (result.success) {
-        // Persist auth so Home (index.jsx) can detect logged-in state
-        try {
-          await AsyncStorage.setItem("authToken", result.data.token);
-          await AsyncStorage.setItem("userName", result.data.username || username.trim());
-        } catch (storageErr) {
-          // If storage fails, still navigate but Home may not reflect state
-          console.warn("Failed to persist auth:", storageErr);
+      const res = await loginDjango(username.trim(), password);
+      // Persist auth so Home (index.jsx) can detect logged-in state
+      try {
+        if (res?.token) await AsyncStorage.setItem("authToken", res.token);
+        if (res?.username) await AsyncStorage.setItem("userName", res.username);
+        if (res?.role) {
+          const profile = { role: res.role };
+          await AsyncStorage.setItem("userProfile", JSON.stringify(profile));
         }
-        router.replace("/");
-      } else {
-        setErrorMsg(result.error);
+      } catch (storageErr) {
+        console.warn("Failed to persist auth:", storageErr);
       }
+      router.replace("/");
     } catch (error) {
-      setErrorMsg(error.message || "Something went wrong. Please try again.");
+      setErrorMsg(error.message || "Invalid credentials");
     } finally {
       setIsLoading(false);
     }

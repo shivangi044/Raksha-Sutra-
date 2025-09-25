@@ -19,6 +19,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native"
+import { createTrip, sendTripOtp, verifyTripOtp } from "../utils/api"
 
 const { width, height } = Dimensions.get("window")
 
@@ -58,6 +59,11 @@ export default function Register() {
 
     // Emergency Contacts Section
     contacts: [{ name: "", phone: "", verified: false, otp: "", otpSent: false }],
+    // Backend handshake
+    backend: {
+      otpPhase: "idle", // idle | sent | verified
+      otpInput: "",
+    },
   })
 
   const [errors, setErrors] = useState({})
@@ -182,8 +188,77 @@ export default function Register() {
 
   const handleSubmit = async () => {
     setIsLoading(true)
-    // Mock persist of active trip for home screen
+    // 1) If Aadhaar selected, ensure OTP is sent & verified in required phases
     try {
+      if (formData.idType === "aadhaar") {
+        if (formData.backend.otpPhase === "idle") {
+          if (!validateAadhaar(formData.aadhaarNumber)) {
+            setErrors((prev) => ({ ...prev, aadhaarNumber: "Enter valid 12-digit Aadhaar number" }))
+            setIsLoading(false)
+            return
+          }
+          try {
+            await sendTripOtp(formData.aadhaarNumber)
+            setFormData((p) => ({ ...p, backend: { ...p.backend, otpPhase: "sent" } }))
+            setIsLoading(false)
+            Alert.alert("OTP Sent", "We've sent an OTP to the Aadhaar-linked phone. Enter the OTP to continue.")
+            return
+          } catch (e) {
+            setIsLoading(false)
+            Alert.alert("Error", e.message || "Failed to send OTP")
+            return
+          }
+        }
+        if (formData.backend.otpPhase === "sent") {
+          if (!formData.backend.otpInput || formData.backend.otpInput.length < 6) {
+            setIsLoading(false)
+            Alert.alert("Enter OTP", "Please enter the 6-digit OTP to continue.")
+            return
+          }
+          try {
+            await verifyTripOtp(formData.backend.otpInput)
+            setFormData((p) => ({ ...p, backend: { ...p.backend, otpPhase: "verified" } }))
+            // proceed to trip creation in the same submit click
+          } catch (e) {
+            setIsLoading(false)
+            Alert.alert("Invalid OTP", e.message || "Please check the OTP and try again.")
+            return
+          }
+        }
+      }
+      else {
+        // Backend requires Aadhaar OTP verification; block passport-only flow for now
+        setIsLoading(false)
+        Alert.alert("Identity required", "Aadhaar OTP verification is required to register a trip.")
+        return
+      }
+
+      // 2) Create trip on backend (maps to Django view expectations)
+      const tripPayload = {
+        // Backend uses start_date, end_date, region, mode, hotel_name, stoppages
+        start_date: formData.startDate ? new Date(formData.startDate).toISOString().slice(0, 10) : undefined,
+        end_date: formData.startDate ? new Date(new Date(formData.startDate).getTime() + 24*3600*1000).toISOString().slice(0, 10) : undefined,
+        region: formData.destination || "",
+        mode: formData.travelMode || "",
+        hotel_name: (formData.bookings?.[0]?.notes || "").slice(0, 120),
+        stoppages: (formData.bookings || []).map((b) => ({ ref: b.bookingId, note: b.notes })).slice(0, 10),
+      }
+
+      // Remove undefined keys
+      Object.keys(tripPayload).forEach((k) => tripPayload[k] === undefined && delete tripPayload[k])
+
+      let backendTrip
+      try {
+        backendTrip = await createTrip(tripPayload)
+      } catch (e) {
+        // If backend rejects due to OTP not verified for some race, hint user
+        setIsLoading(false)
+        Alert.alert("Trip creation failed", e.message || "Please verify OTP and try again.")
+        return
+      }
+
+      // 3) Persist minimal app state locally for other screens
+      try {
   // Persist the full registration form for detail views
   await AsyncStorage.setItem("registerForm", JSON.stringify(formData))
 
@@ -227,12 +302,15 @@ export default function Register() {
       } catch {}
     } catch {}
 
-    setTimeout(() => {
+    setIsLoading(false)
+    Alert.alert("Success", "Trip registered successfully!", [
+      { text: "OK", onPress: () => router.replace("/safety") },
+    ])
+  } catch (err) {
       setIsLoading(false)
-      Alert.alert("Success", "Registration completed successfully!", [
-        { text: "OK", onPress: () => router.replace("/safety") },
-      ])
-    }, 800)
+      Alert.alert("Error", err?.message || "Something went wrong. Please try again.")
+  }
+
   }
 
   // Invite flow instead of OTP: create a pending invite in AsyncStorage for the contact to accept in emercontact page
@@ -398,6 +476,65 @@ export default function Register() {
               <View style={styles.errorContainer}>
                 <Ionicons name="alert-circle" size={16} color={COLORS.error} />
                 <Text style={styles.errorText}>{errors.aadhaarNumber}</Text>
+              </View>
+            )}
+            {/* OTP inline section once sent */}
+            {formData.backend.otpPhase !== "idle" && (
+              <View style={{ marginTop: 12, gap: 8 }}>
+                <Text style={styles.inputLabel}>Enter OTP</Text>
+                <View style={[styles.inputWithIcon]}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="6-digit OTP"
+                    placeholderTextColor={COLORS.gray}
+                    value={formData.backend.otpInput}
+                    onChangeText={(text) => setFormData((p) => ({ ...p, backend: { ...p.backend, otpInput: text } }))}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    accessibilityLabel="OTP input"
+                  />
+                  <Ionicons name="key" size={20} color={COLORS.primary} />
+                </View>
+                {formData.backend.otpPhase === "verified" && (
+                  <View style={styles.verifiedContainer}>
+                    <Ionicons name="checkmark-circle" size={20} color={COLORS.success} />
+                    <Text style={styles.verifiedText}>OTP verified</Text>
+                  </View>
+                )}
+                <View style={{ flexDirection: 'row', gap: 12 }}>
+                  <TouchableOpacity
+                    style={[styles.otpButton]}
+                    onPress={async () => {
+                      try {
+                        await sendTripOtp(formData.aadhaarNumber)
+                        setFormData((p) => ({ ...p, backend: { ...p.backend, otpPhase: "sent" } }))
+                        Alert.alert("OTP Sent", "OTP has been re-sent.")
+                      } catch (e) {
+                        Alert.alert("Error", e.message || "Failed to send OTP")
+                      }
+                    }}
+                    accessibilityLabel="Resend OTP"
+                  >
+                    <Ionicons name="refresh" size={16} color={COLORS.white} />
+                    <Text style={styles.otpButtonText}>Resend OTP</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.verifyButton]}
+                    onPress={async () => {
+                      try {
+                        await verifyTripOtp(formData.backend.otpInput)
+                        setFormData((p) => ({ ...p, backend: { ...p.backend, otpPhase: "verified" } }))
+                        Alert.alert("Verified", "OTP verified. You can continue.")
+                      } catch (e) {
+                        Alert.alert("Invalid OTP", e.message || "Please try again.")
+                      }
+                    }}
+                    accessibilityLabel="Verify OTP"
+                  >
+                    <Ionicons name="checkmark" size={16} color={COLORS.white} />
+                    <Text style={styles.verifyButtonText}>Verify</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             )}
           </View>
