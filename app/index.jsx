@@ -437,7 +437,7 @@ export default function Index() {
                 <Text style={styles.actionSubtitle}>Remove current</Text>
               </Pressable>
             ) : (
-              <Pressable style={styles.actionCard} onPress={() => router.push("/signup")}>
+              <Pressable style={styles.actionCard} onPress={() => router.push("/register")}>
                 <View style={[styles.actionIcon, { backgroundColor: "#EFF6FF" }]}>
                   <Ionicons name="add-circle" size={24} color="#3B82F6" />
                 </View>
