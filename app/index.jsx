@@ -6,7 +6,7 @@ import { useFocusEffect } from "@react-navigation/native"
 import { LinearGradient } from "expo-linear-gradient"
 import { useRouter } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native"
+import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, TouchableWithoutFeedback } from "react-native"
 import { AnimatedCircularProgress } from "react-native-circular-progress"
 
 export default function Index() {
@@ -84,7 +84,7 @@ export default function Index() {
     useCallback(() => {
       // Re-check auth each time Home gains focus
       checkLogin()
-  loadEmergencyContext()
+      loadEmergencyContext()
     }, [checkLogin])
   )
 
@@ -93,7 +93,7 @@ export default function Index() {
     await AsyncStorage.removeItem("userName")
     setIsLoggedIn(false)
     setActiveTrip(null)
-  setMenuOpen(false)
+    setMenuOpen(false)
   }
 
   const handleLogin = async () => {
@@ -109,9 +109,9 @@ export default function Index() {
       setMyPhone(phone)
       const raw = (await AsyncStorage.getItem("emerInvites")) || "[]"
       const list = JSON.parse(raw)
-  // Mock: show all invites regardless of number
-  const all = Array.isArray(list) ? list : []
-  setMyInvites(all)
+      // Mock: show all invites regardless of number
+      const all = Array.isArray(list) ? list : []
+      setMyInvites(all)
     } catch {
       setMyInvites([])
     }
@@ -182,6 +182,28 @@ export default function Index() {
     return () => clearInterval(id)
   }, [activeTrip?.startDate])
 
+  // Handle dropdown navigation with proper state management
+  const handleProfileNavigation = () => {
+    setMenuOpen(false)
+    setTimeout(() => {
+      router.push("/profile")
+    }, 150)
+  }
+
+  const handleSettingsNavigation = () => {
+    setMenuOpen(false)
+    setTimeout(() => {
+      router.push("/settings")
+    }, 150)
+  }
+
+  const handleLogoutAction = () => {
+    setMenuOpen(false)
+    setTimeout(() => {
+      handleLogout()
+    }, 150)
+  }
+
   if (checkingAuth) {
     return (
       <SafeAreaView style={styles.container}>
@@ -234,308 +256,318 @@ export default function Index() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#F9FAFB" />
-    <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-        {/* Header Section */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>Welcome back,</Text>
-            <Text style={styles.userName}>{userName}</Text>
-          </View>
-          <View style={{ position: "relative" }}>
-            <Pressable onPress={() => setMenuOpen((v) => !v)} style={styles.profileButton}>
-              {userAvatar ? (
-                <Image source={{ uri: userAvatar }} style={styles.profileAvatar} />
-              ) : (
-                <Ionicons name="person-circle" size={40} color="#3B82F6" />
-              )}
-            </Pressable>
-            {menuOpen ? (
-        <View style={styles.dropdown}>
-                <Pressable style={styles.dropdownItem} onPress={() => { setMenuOpen(false); router.push("/profile") }}>
-                  <Ionicons name="person" size={16} color="#1F2937" />
-                  <Text style={styles.dropdownText}>Profile</Text>
-                </Pressable>
-                <Pressable style={styles.dropdownItem} onPress={() => { setMenuOpen(false); router.push("/settings") }}>
-                  <Ionicons name="settings" size={16} color="#1F2937" />
-                  <Text style={styles.dropdownText}>Settings</Text>
-                </Pressable>
-                <View style={styles.dropdownDivider} />
-                <Pressable style={styles.dropdownItem} onPress={handleLogout}>
-                  <Ionicons name="log-out" size={16} color="#DC2626" />
-                  <Text style={[styles.dropdownText, { color: "#DC2626" }]}>Log out</Text>
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
-        </View>
-
-        {/* Trip content or empty state CTA */}
-        {!activeTrip ? (
-          <View style={styles.emptyStateCard}>
-            <LinearGradient colors={["#1E40AF", "#3B82F6"]} style={styles.emptyGradient}>
-              <View style={styles.emptyHeader}>
-                <Ionicons name="airplane" size={28} color="#fff" />
-                <Text style={styles.emptyTitle}>Plan your next journey</Text>
-              </View>
-              <Text style={styles.emptySubtitle}>Start a new trip to enable tracking and safety insights.</Text>
-              <Pressable style={styles.ctaButton} onPress={() => router.push("/register")}> 
-                <Ionicons name="navigate" size={18} color="#1E40AF" />
-                <Text style={styles.ctaButtonText}>Start New Journey</Text>
+      <TouchableWithoutFeedback onPress={() => menuOpen && setMenuOpen(false)}>
+        <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+          {/* Header Section */}
+          <View style={styles.header}>
+            <View>
+              <Text style={styles.greeting}>Welcome back,</Text>
+              <Text style={styles.userName}>{userName}</Text>
+            </View>
+            <View style={styles.profileSection}>
+              <Pressable 
+                onPress={() => setMenuOpen((v) => !v)} 
+                style={styles.profileButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                {userAvatar ? (
+                  <Image source={{ uri: userAvatar }} style={styles.profileAvatar} />
+                ) : (
+                  <Ionicons name="person-circle" size={40} color="#3B82F6" />
+                )}
               </Pressable>
-            </LinearGradient>
-          </View>
-        ) : (
-          <>
-            {/* Safety Score or Info Placeholder */}
-            {tripHasStarted ? (
-              <View style={styles.safetyCard}>
-                <LinearGradient
-                  colors={["#10B981", "#059669"]}
-                  style={styles.safetyGradient}
-                >
-                  <View style={styles.safetyHeader}>
-                    <Ionicons name="shield-checkmark" size={32} color="#fff" />
-                    <View>
-                      <Text style={styles.safetyTitle}>Safety Score</Text>
-                      <Text style={styles.safetySubtitle}>You're traveling safely</Text>
-                    </View>
-                  </View>
-
-                  {/* Circular Tracker */}
-                  <AnimatedCircularProgress
-                    size={100}
-                    width={10}
-                    fill={safetyScore}
-                    tintColor="#fff"
-                    backgroundColor="rgba(255,255,255,0.3)"
-                    rotation={0}
-                    lineCap="round"
+              {menuOpen && (
+                <View style={styles.dropdown}>
+                  <Pressable 
+                    style={styles.dropdownItem} 
+                    onPress={handleProfileNavigation}
+                    hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
                   >
-                    {() => (
-                      <Text style={styles.safetyScore}>{`${safetyScore}%`}</Text>
-                    )}
-                  </AnimatedCircularProgress>
-                </LinearGradient>
-              </View>
-            ) : (
-              <View style={styles.safetyInfoCard}>
-                <View style={styles.safetyInfoHeader}>
-                  <View style={styles.safetyInfoIcon}>
-                    <Ionicons name="information-circle" size={20} color="#1D4ED8" />
-                  </View>
-                  <Text style={styles.safetyInfoTitle}>Safety score available once your trip starts</Text>
+                    <Ionicons name="person" size={16} color="#1F2937" />
+                    <Text style={styles.dropdownText}>Profile</Text>
+                  </Pressable>
+                  <Pressable 
+                    style={styles.dropdownItem} 
+                    onPress={handleSettingsNavigation}
+                    hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+                  >
+                    <Ionicons name="settings" size={16} color="#1F2937" />
+                    <Text style={styles.dropdownText}>Settings</Text>
+                  </Pressable>
+                  <View style={styles.dropdownDivider} />
+                  <Pressable 
+                    style={styles.dropdownItem} 
+                    onPress={handleLogoutAction}
+                    hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+                  >
+                    <Ionicons name="log-out" size={16} color="#DC2626" />
+                    <Text style={[styles.dropdownText, { color: "#DC2626" }]}>Log out</Text>
+                  </Pressable>
                 </View>
-                <Text style={styles.safetyInfoText}>We’ll begin calculating your safety metrics when tracking begins.</Text>
-              </View>
-            )}
+              )}
+            </View>
+          </View>
 
-            {/* Active Trip Section */}
-            <Pressable
-              style={styles.tripCard}
-              accessibilityRole="button"
-              accessibilityLabel="View active trip details"
-              onPress={() => router.push("/tripdet")}
-            >
-              <View style={styles.tripHeader}>
-                <Text style={styles.tripTitle}>Active Trip</Text>
-                <View style={styles.statusBadge}>
-                  <View style={styles.statusDot} />
-                  <Text style={styles.statusText}>Live</Text>
+          {/* Trip content or empty state CTA */}
+          {!activeTrip ? (
+            <View style={styles.emptyStateCard}>
+              <LinearGradient colors={["#1E40AF", "#3B82F6"]} style={styles.emptyGradient}>
+                <View style={styles.emptyHeader}>
+                  <Ionicons name="airplane" size={28} color="#fff" />
+                  <Text style={styles.emptyTitle}>Plan your next journey</Text>
                 </View>
-              </View>
-              <Text style={styles.tripDestination}>{activeTrip.destination}</Text>
-              <Text style={styles.tripDate}>{tripHasStarted ? "Started:" : "Starts:"} {activeTrip.startDate}</Text>
-              <View style={styles.tripStats}>
-                <View style={styles.statItem}>
-                  <Ionicons name="people" size={16} color="#6B7280" />
-                  <Text style={styles.statText}>{activeTrip.emergencyContacts} contacts</Text>
-                </View>
-                <View style={styles.statItem}>
-                  <Ionicons name="location" size={16} color="#6B7280" />
-                  <Text style={styles.statText}>Tracking active</Text>
-                </View>
-              </View>
-            </Pressable>
+                <Text style={styles.emptySubtitle}>Start a new trip to enable tracking and safety insights.</Text>
+                <Pressable style={styles.ctaButton} onPress={() => router.push("/register")}> 
+                  <Ionicons name="navigate" size={18} color="#1E40AF" />
+                  <Text style={styles.ctaButtonText}>Start New Journey</Text>
+                </Pressable>
+              </LinearGradient>
+            </View>
+          ) : (
+            <>
+              {/* Safety Score or Info Placeholder */}
+              {tripHasStarted ? (
+                <View style={styles.safetyCard}>
+                  <LinearGradient
+                    colors={["#10B981", "#059669"]}
+                    style={styles.safetyGradient}
+                  >
+                    <View style={styles.safetyHeader}>
+                      <Ionicons name="shield-checkmark" size={32} color="#fff" />
+                      <View>
+                        <Text style={styles.safetyTitle}>Safety Score</Text>
+                        <Text style={styles.safetySubtitle}>You're traveling safely</Text>
+                      </View>
+                    </View>
 
-            {/* Trip Countdown (Mock Realtime) */}
-            {activeTrip?.startDate ? (
-              <View style={styles.countdownCard}>
-                <LinearGradient colors={["#8B5CF6", "#6366F1"]} style={styles.countdownGradient}>
-                  <View style={styles.countdownHeader}>
-                    <Ionicons name="calendar" size={24} color="#fff" />
-                    <Text style={styles.countdownTitle}>Trip Countdown</Text>
-                  </View>
-
-                  <View style={styles.countdownBody}>
+                    {/* Circular Tracker */}
                     <AnimatedCircularProgress
-                      size={120}
+                      size={100}
                       width={10}
-                      fill={countdownPercent}
+                      fill={safetyScore}
                       tintColor="#fff"
-                      backgroundColor="rgba(255,255,255,0.25)"
+                      backgroundColor="rgba(255,255,255,0.3)"
                       rotation={0}
                       lineCap="round"
                     >
                       {() => (
-                        <View style={styles.countdownCenter}>
-                          <Text style={styles.countdownDays}>{timeLeft.days}</Text>
-                          <Text style={styles.countdownLabel}>days</Text>
-                        </View>
+                        <Text style={styles.safetyScore}>{`${safetyScore}%`}</Text>
                       )}
                     </AnimatedCircularProgress>
-
-                    <View style={styles.countdownRight}>
-                      {timeLeft.totalMs > 0 ? (
-                        <>
-                          <View style={styles.timeRow}>
-                            <Text style={styles.timeNumber}>{String(timeLeft.hours).padStart(2, "0")}</Text>
-                            <Text style={styles.timeSep}>:</Text>
-                            <Text style={styles.timeNumber}>{String(timeLeft.minutes).padStart(2, "0")}</Text>
-                            <Text style={styles.timeSep}>:</Text>
-                            <Text style={styles.timeNumber}>{String(timeLeft.seconds).padStart(2, "0")}</Text>
-                          </View>
-                          <Text style={styles.timeCaption}>hours : minutes : seconds</Text>
-                        </>
-                      ) : (
-                        <Text style={styles.startsNow}>Trip starting now</Text>
-                      )}
-
-                      <View style={styles.progressBar}>
-                        <View style={[styles.progressFill, { width: `${countdownPercent}%` }]} />
-                      </View>
-                      <Text style={styles.countdownDate}>Starts on {activeTrip.startDate}</Text>
+                  </LinearGradient>
+                </View>
+              ) : (
+                <View style={styles.safetyInfoCard}>
+                  <View style={styles.safetyInfoHeader}>
+                    <View style={styles.safetyInfoIcon}>
+                      <Ionicons name="information-circle" size={20} color="#1D4ED8" />
                     </View>
+                    <Text style={styles.safetyInfoTitle}>Safety score available once your trip starts</Text>
                   </View>
-                </LinearGradient>
-              </View>
-            ) : null}
-          </>
-        )}
+                  <Text style={styles.safetyInfoText}>We'll begin calculating your safety metrics when tracking begins.</Text>
+                </View>
+              )}
 
-        {/* Quick Actions */}
-        <View style={styles.actionsSection}>
-          <Text style={styles.sectionTitle}>Quick Actions</Text>
-          <View style={styles.actionsGrid}>
-            {activeTrip ? (
+              {/* Active Trip Section */}
               <Pressable
-                style={styles.actionCard}
-                onPress={() =>
-                  Alert.alert(
-                    "Delete current trip?",
-                    "This will remove your active trip.",
-                    [
-                      { text: "Cancel", style: "cancel" },
-                      { text: "Delete", style: "destructive", onPress: deleteTrip },
-                    ]
-                  )
-                }
+                style={styles.tripCard}
+                accessibilityRole="button"
+                accessibilityLabel="View active trip details"
+                onPress={() => router.push("/tripdet")}
               >
-                <View style={[styles.actionIcon, { backgroundColor: "#FEE2E2" }]}>
-                  <Ionicons name="trash" size={24} color="#DC2626" />
-                </View>
-                <Text style={styles.actionTitle}>Delete Trip</Text>
-                <Text style={styles.actionSubtitle}>Remove current</Text>
-              </Pressable>
-            ) : (
-              <Pressable style={styles.actionCard} onPress={() => router.push("/register")}>
-                <View style={[styles.actionIcon, { backgroundColor: "#EFF6FF" }]}>
-                  <Ionicons name="add-circle" size={24} color="#3B82F6" />
-                </View>
-                <Text style={styles.actionTitle}>New Trip</Text>
-                <Text style={styles.actionSubtitle}>Plan & register</Text>
-              </Pressable>
-            )}
-
-            <Pressable style={styles.actionCard} onPress={() => router.push("/contacts")}>
-              <View style={[styles.actionIcon, { backgroundColor: "#F0FDF4" }]}>
-                <Ionicons name="people" size={24} color="#10B981" />
-              </View>
-              <Text style={styles.actionTitle}>Contacts</Text>
-              <Text style={styles.actionSubtitle}>Emergency list</Text>
-            </Pressable>
-
-            <Pressable style={styles.actionCard} onPress={() => router.push("/emercontact")}>
-              <View style={[styles.actionIcon, { backgroundColor: "#E0E7FF" }]}>
-                <Ionicons name="shield" size={24} color="#4F46E5" />
-              </View>
-              <Text style={styles.actionTitle}>Emergency Center</Text>
-              <Text style={styles.actionSubtitle}>Invites & updates</Text>
-            </Pressable>
-
-            <Pressable style={styles.actionCard} onPress={() => router.push("/safety-rules")}>
-              <View style={[styles.actionIcon, { backgroundColor: "#FEF3C7" }]}>
-                <Ionicons name="shield" size={24} color="#F59E0B" />
-              </View>
-              <Text style={styles.actionTitle}>Safety Rules</Text>
-              <Text style={styles.actionSubtitle}>Configure alerts</Text>
-            </Pressable>
-
-            <Pressable style={styles.actionCard} onPress={() => router.push("/history")}>
-              <View style={[styles.actionIcon, { backgroundColor: "#F3E8FF" }]}>
-                <Ionicons name="time" size={24} color="#8B5CF6" />
-              </View>
-              <Text style={styles.actionTitle}>Trip History</Text>
-              <Text style={styles.actionSubtitle}>Past journeys</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Safety Tips */}
-        <View style={styles.tipsSection}>
-          <Text style={styles.sectionTitle}>Safety Tips</Text>
-          <View style={styles.tipCard}>
-            <Ionicons name="bulb" size={20} color="#F59E0B" />
-            <Text style={styles.tipText}>Always share your trip details with trusted contacts before traveling</Text>
-          </View>
-        </View>
-
-        {/* Journeys where you're an Emergency Contact (mock: show all invites) */}
-        <View style={styles.emerSection}>
-          <View style={styles.emerHeader}>
-            <Text style={styles.sectionTitle}>Your Journeys as Emergency Contact</Text>
-            <Pressable style={styles.emerLink} onPress={() => router.push("/emercontact")}>
-              <Ionicons name="open" size={14} color="#4F46E5" />
-              <Text style={styles.emerLinkText}>Open Center</Text>
-            </Pressable>
-          </View>
-          {myInvites.length === 0 ? (
-            <View style={styles.emerEmpty}>
-              <Ionicons name="mail-open" size={22} color="#9CA3AF" />
-              <Text style={styles.emerEmptyText}>No invites yet. Create one from Register.</Text>
-            </View>
-          ) : (
-            <View style={{ gap: 10 }}>
-              {myInvites.slice(0, 3).map((inv) => (
-                <Pressable key={inv.id} style={styles.emerCard} onPress={() => router.push("/emercontact")}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Ionicons name="person-circle" size={20} color="#4F46E5" />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.emerTitle}>{inv?.sender?.name || "Traveler"} • {String(inv?.trip?.travelMode || "").toUpperCase()}</Text>
-                      <Text style={styles.emerSub}>{inv?.trip?.destination}</Text>
-                    </View>
-                    <View style={[styles.emerBadge, inv.status === "accepted" ? styles.emerBadgeOk : styles.emerBadgePending]}>
-                      <Text style={styles.emerBadgeText}>{inv.status}</Text>
-                    </View>
+                <View style={styles.tripHeader}>
+                  <Text style={styles.tripTitle}>Active Trip</Text>
+                  <View style={styles.statusBadge}>
+                    <View style={styles.statusDot} />
+                    <Text style={styles.statusText}>Live</Text>
                   </View>
-                </Pressable>
-              ))}
-              {myInvites.length > 3 ? (
-                <Pressable style={styles.emerMore} onPress={() => router.push("/emercontact")}>
-                  <Text style={styles.emerMoreText}>View all {myInvites.length} invites</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          )}
-        </View>
-      </ScrollView>
+                </View>
+                <Text style={styles.tripDestination}>{activeTrip.destination}</Text>
+                <Text style={styles.tripDate}>{tripHasStarted ? "Started:" : "Starts:"} {activeTrip.startDate}</Text>
+                <View style={styles.tripStats}>
+                  <View style={styles.statItem}>
+                    <Ionicons name="people" size={16} color="#6B7280" />
+                    <Text style={styles.statText}>{activeTrip.emergencyContacts} contacts</Text>
+                  </View>
+                  <View style={styles.statItem}>
+                    <Ionicons name="location" size={16} color="#6B7280" />
+                    <Text style={styles.statText}>Tracking active</Text>
+                  </View>
+                </View>
+              </Pressable>
 
-      {/* Backdrop to close dropdown and ensure clicks work above ScrollView */}
-      {menuOpen ? (
-        <Pressable
-          onPress={() => setMenuOpen(false)}
-          style={[StyleSheet.absoluteFillObject, { zIndex: 999, backgroundColor: "transparent" }]}
-        />
-      ) : null}
+              {/* Trip Countdown (Mock Realtime) */}
+              {activeTrip?.startDate ? (
+                <View style={styles.countdownCard}>
+                  <LinearGradient colors={["#8B5CF6", "#6366F1"]} style={styles.countdownGradient}>
+                    <View style={styles.countdownHeader}>
+                      <Ionicons name="calendar" size={24} color="#fff" />
+                      <Text style={styles.countdownTitle}>Trip Countdown</Text>
+                    </View>
+
+                    <View style={styles.countdownBody}>
+                      <AnimatedCircularProgress
+                        size={120}
+                        width={10}
+                        fill={countdownPercent}
+                        tintColor="#fff"
+                        backgroundColor="rgba(255,255,255,0.25)"
+                        rotation={0}
+                        lineCap="round"
+                      >
+                        {() => (
+                          <View style={styles.countdownCenter}>
+                            <Text style={styles.countdownDays}>{timeLeft.days}</Text>
+                            <Text style={styles.countdownLabel}>days</Text>
+                          </View>
+                        )}
+                      </AnimatedCircularProgress>
+
+                      <View style={styles.countdownRight}>
+                        {timeLeft.totalMs > 0 ? (
+                          <>
+                            <View style={styles.timeRow}>
+                              <Text style={styles.timeNumber}>{String(timeLeft.hours).padStart(2, "0")}</Text>
+                              <Text style={styles.timeSep}>:</Text>
+                              <Text style={styles.timeNumber}>{String(timeLeft.minutes).padStart(2, "0")}</Text>
+                              <Text style={styles.timeSep}>:</Text>
+                              <Text style={styles.timeNumber}>{String(timeLeft.seconds).padStart(2, "0")}</Text>
+                            </View>
+                            <Text style={styles.timeCaption}>hours : minutes : seconds</Text>
+                          </>
+                        ) : (
+                          <Text style={styles.startsNow}>Trip starting now</Text>
+                        )}
+
+                        <View style={styles.progressBar}>
+                          <View style={[styles.progressFill, { width: `${countdownPercent}%` }]} />
+                        </View>
+                        <Text style={styles.countdownDate}>Starts on {activeTrip.startDate}</Text>
+                      </View>
+                    </View>
+                  </LinearGradient>
+                </View>
+              ) : null}
+            </>
+          )}
+
+          {/* Quick Actions */}
+          <View style={styles.actionsSection}>
+            <Text style={styles.sectionTitle}>Quick Actions</Text>
+            <View style={styles.actionsGrid}>
+              {activeTrip ? (
+                <Pressable
+                  style={styles.actionCard}
+                  onPress={() =>
+                    Alert.alert(
+                      "Delete current trip?",
+                      "This will remove your active trip.",
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        { text: "Delete", style: "destructive", onPress: deleteTrip },
+                      ]
+                    )
+                  }
+                >
+                  <View style={[styles.actionIcon, { backgroundColor: "#FEE2E2" }]}>
+                    <Ionicons name="trash" size={24} color="#DC2626" />
+                  </View>
+                  <Text style={styles.actionTitle}>Delete Trip</Text>
+                  <Text style={styles.actionSubtitle}>Remove current</Text>
+                </Pressable>
+              ) : (
+                <Pressable style={styles.actionCard} onPress={() => router.push("/register")}>
+                  <View style={[styles.actionIcon, { backgroundColor: "#EFF6FF" }]}>
+                    <Ionicons name="add-circle" size={24} color="#3B82F6" />
+                  </View>
+                  <Text style={styles.actionTitle}>New Trip</Text>
+                  <Text style={styles.actionSubtitle}>Plan & register</Text>
+                </Pressable>
+              )}
+
+              <Pressable style={styles.actionCard} onPress={() => router.push("/contacts")}>
+                <View style={[styles.actionIcon, { backgroundColor: "#F0FDF4" }]}>
+                  <Ionicons name="people" size={24} color="#10B981" />
+                </View>
+                <Text style={styles.actionTitle}>Contacts</Text>
+                <Text style={styles.actionSubtitle}>Emergency list</Text>
+              </Pressable>
+
+              <Pressable style={styles.actionCard} onPress={() => router.push("/emercontact")}>
+                <View style={[styles.actionIcon, { backgroundColor: "#E0E7FF" }]}>
+                  <Ionicons name="shield" size={24} color="#4F46E5" />
+                </View>
+                <Text style={styles.actionTitle}>Emergency Center</Text>
+                <Text style={styles.actionSubtitle}>Invites & updates</Text>
+              </Pressable>
+
+              <Pressable style={styles.actionCard} onPress={() => router.push("/safety-rules")}>
+                <View style={[styles.actionIcon, { backgroundColor: "#FEF3C7" }]}>
+                  <Ionicons name="shield" size={24} color="#F59E0B" />
+                </View>
+                <Text style={styles.actionTitle}>Safety Rules</Text>
+                <Text style={styles.actionSubtitle}>Configure alerts</Text>
+              </Pressable>
+
+              <Pressable style={styles.actionCard} onPress={() => router.push("/history")}>
+                <View style={[styles.actionIcon, { backgroundColor: "#F3E8FF" }]}>
+                  <Ionicons name="time" size={24} color="#8B5CF6" />
+                </View>
+                <Text style={styles.actionTitle}>Trip History</Text>
+                <Text style={styles.actionSubtitle}>Past journeys</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Safety Tips */}
+          <View style={styles.tipsSection}>
+            <Text style={styles.sectionTitle}>Safety Tips</Text>
+            <View style={styles.tipCard}>
+              <Ionicons name="bulb" size={20} color="#F59E0B" />
+              <Text style={styles.tipText}>Always share your trip details with trusted contacts before traveling</Text>
+            </View>
+          </View>
+
+          {/* Journeys where you're an Emergency Contact (mock: show all invites) */}
+          <View style={styles.emerSection}>
+            <View style={styles.emerHeader}>
+              <Text style={styles.sectionTitle}>Your Journeys as Emergency Contact</Text>
+              <Pressable style={styles.emerLink} onPress={() => router.push("/emercontact")}>
+                <Ionicons name="open" size={14} color="#4F46E5" />
+                <Text style={styles.emerLinkText}>Open Center</Text>
+              </Pressable>
+            </View>
+            {myInvites.length === 0 ? (
+              <View style={styles.emerEmpty}>
+                <Ionicons name="mail-open" size={22} color="#9CA3AF" />
+                <Text style={styles.emerEmptyText}>No invites yet. Create one from Register.</Text>
+              </View>
+            ) : (
+              <View style={{ gap: 10 }}>
+                {myInvites.slice(0, 3).map((inv) => (
+                  <Pressable key={inv.id} style={styles.emerCard} onPress={() => router.push("/emercontact")}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <Ionicons name="person-circle" size={20} color="#4F46E5" />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.emerTitle}>{inv?.sender?.name || "Traveler"} • {String(inv?.trip?.travelMode || "").toUpperCase()}</Text>
+                        <Text style={styles.emerSub}>{inv?.trip?.destination}</Text>
+                      </View>
+                      <View style={[styles.emerBadge, inv.status === "accepted" ? styles.emerBadgeOk : styles.emerBadgePending]}>
+                        <Text style={styles.emerBadgeText}>{inv.status}</Text>
+                      </View>
+                    </View>
+                  </Pressable>
+                ))}
+                {myInvites.length > 3 ? (
+                  <Pressable style={styles.emerMore} onPress={() => router.push("/emercontact")}>
+                    <Text style={styles.emerMoreText}>View all {myInvites.length} invites</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            )}
+          </View>
+        </ScrollView>
+      </TouchableWithoutFeedback>
 
       {/* Emergency SOS Button */}
       <Pressable style={styles.sosButton} onPress={() => router.push("/sos")}>
@@ -654,14 +686,17 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#6B7280",
     fontWeight: "500",
-    paddingTop:8,
-    
+    paddingTop: 8,
   },
   userName: {
     fontSize: 28,
     fontWeight: "bold",
     color: "#1F2937",
     marginTop: 4,
+  },
+  profileSection: {
+    position: "relative",
+    zIndex: 1000,
   },
   profileButton: {
     padding: 4,
@@ -674,27 +709,40 @@ const styles = StyleSheet.create({
   dropdown: {
     position: "absolute",
     right: 0,
-    top: 48,
+    top: 52,
     backgroundColor: "#fff",
     borderRadius: 12,
-    paddingVertical: 6,
-    width: 160,
+    paddingVertical: 8,
+    width: 180,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-  elevation: 12,
-  zIndex: 1001,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 15,
+    zIndex: 1001,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
   },
   dropdownItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    minHeight: 44,
   },
-  dropdownText: { color: "#1F2937", fontSize: 14, fontWeight: "600" },
-  dropdownDivider: { height: 1, backgroundColor: "#F3F4F6", marginVertical: 4 },
+  dropdownText: { 
+    color: "#1F2937", 
+    fontSize: 15, 
+    fontWeight: "600",
+    flex: 1,
+  },
+  dropdownDivider: { 
+    height: 1, 
+    backgroundColor: "#F3F4F6", 
+    marginVertical: 6,
+    marginHorizontal: 12,
+  },
 
   // Safety Score Card
   safetyCard: {
