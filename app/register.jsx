@@ -1,5 +1,4 @@
 "use client"
-
 import { Ionicons } from "@expo/vector-icons"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import DateTimePicker from "@react-native-community/datetimepicker"
@@ -19,7 +18,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native"
-import { createTrip, sendTripOtp, verifyTripOtp } from "../utils/api"
 
 const { width, height } = Dimensions.get("window")
 
@@ -38,6 +36,14 @@ const COLORS = {
   background: "#f8fafc",
   cardBackground: "#ffffff",
   shadow: "rgba(0, 0, 0, 0.1)",
+}
+
+// Twilio configuration
+const TWILIO_CONFIG = {
+  accountSid: "AC081975f9a3f7a7f931018acf95f94c1f",
+  authToken: "84736fc59d3342bb7ec21cbc5e6d910d",
+  serviceId: "VAe8540c0da028f759d2362bab90fa427c",
+  verifiedNumber: "+917000594002", // Fixed number for free account
 }
 
 export default function Register() {
@@ -59,17 +65,19 @@ export default function Register() {
 
     // Emergency Contacts Section
     contacts: [{ name: "", phone: "", verified: false, otp: "", otpSent: false }],
-    // Backend handshake
-    backend: {
-      otpPhase: "idle", // idle | sent | verified
-      otpInput: "",
+
+    // OTP handling
+    aadhaarOtp: {
+      phase: "idle", // idle | sent | verified
+      input: "",
+      verificationSid: null,
     },
   })
 
   const [errors, setErrors] = useState({})
   const [isLoading, setIsLoading] = useState(false)
   const [focusedInput, setFocusedInput] = useState(null)
-  const [showStartPicker, setShowStartPicker] = useState(false) // iOS sheet
+  const [showStartPicker, setShowStartPicker] = useState(false)
   const [tempStartDate, setTempStartDate] = useState(new Date())
   const [showStartDatePickerAndroid, setShowStartDatePickerAndroid] = useState(false)
   const [showStartTimePickerAndroid, setShowStartTimePickerAndroid] = useState(false)
@@ -84,6 +92,64 @@ export default function Register() {
     }).start()
   }, [currentStep])
 
+  // Twilio OTP Functions
+  const sendTwilioOTP = async () => {
+    try {
+      const response = await fetch(`https://verify.twilio.com/v2/Services/${TWILIO_CONFIG.serviceId}/Verifications`, {
+        method: "POST",
+        headers: {
+          Authorization: "Basic " + btoa(`${TWILIO_CONFIG.accountSid}:${TWILIO_CONFIG.authToken}`),
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          To: TWILIO_CONFIG.verifiedNumber,
+          Channel: "sms",
+        }),
+      })
+
+      const data = await response.json()
+
+      if (response.ok) {
+        return { success: true, sid: data.sid }
+      } else {
+        throw new Error(data.message || "Failed to send OTP")
+      }
+    } catch (error) {
+      console.error("Twilio OTP Error:", error)
+      throw new Error("Failed to send OTP. Please try again.")
+    }
+  }
+
+  const verifyTwilioOTP = async (otpCode) => {
+    try {
+      const response = await fetch(
+        `https://verify.twilio.com/v2/Services/${TWILIO_CONFIG.serviceId}/VerificationCheck`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Basic " + btoa(`${TWILIO_CONFIG.accountSid}:${TWILIO_CONFIG.authToken}`),
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({
+            To: TWILIO_CONFIG.verifiedNumber,
+            Code: otpCode,
+          }),
+        },
+      )
+
+      const data = await response.json()
+
+      if (response.ok && data.status === "approved") {
+        return { success: true }
+      } else {
+        throw new Error(data.message || "Invalid OTP")
+      }
+    } catch (error) {
+      console.error("Twilio Verify Error:", error)
+      throw new Error("Invalid OTP. Please try again.")
+    }
+  }
+
   // Poll for accepted invites and mark contacts as verified automatically
   useEffect(() => {
     let timer
@@ -92,11 +158,14 @@ export default function Register() {
         const raw = (await AsyncStorage.getItem("emerInvites")) || "[]"
         const invites = JSON.parse(raw)
         const acceptedPhones = new Set(
-          (Array.isArray(invites) ? invites : []).filter((i) => i?.status === "accepted").map((i) => i?.contact?.phone)
+          (Array.isArray(invites) ? invites : []).filter((i) => i?.status === "accepted").map((i) => i?.contact?.phone),
         )
         if (acceptedPhones.size > 0) {
           setFormData((prev) => {
-            const nextContacts = prev.contacts.map((c) => ({ ...c, verified: c.verified || acceptedPhones.has(c.phone) }))
+            const nextContacts = prev.contacts.map((c) => ({
+              ...c,
+              verified: c.verified || acceptedPhones.has(c.phone),
+            }))
             return { ...prev, contacts: nextContacts }
           })
         }
@@ -188,20 +257,28 @@ export default function Register() {
 
   const handleSubmit = async () => {
     setIsLoading(true)
-    // 1) If Aadhaar selected, ensure OTP is sent & verified in required phases
+
     try {
+      // 1) If Aadhaar selected, ensure OTP is sent & verified
       if (formData.idType === "aadhaar") {
-        if (formData.backend.otpPhase === "idle") {
+        if (formData.aadhaarOtp.phase === "idle") {
           if (!validateAadhaar(formData.aadhaarNumber)) {
             setErrors((prev) => ({ ...prev, aadhaarNumber: "Enter valid 12-digit Aadhaar number" }))
             setIsLoading(false)
             return
           }
           try {
-            await sendTripOtp(formData.aadhaarNumber)
-            setFormData((p) => ({ ...p, backend: { ...p.backend, otpPhase: "sent" } }))
+            const result = await sendTwilioOTP()
+            setFormData((p) => ({
+              ...p,
+              aadhaarOtp: {
+                ...p.aadhaarOtp,
+                phase: "sent",
+                verificationSid: result.sid,
+              },
+            }))
             setIsLoading(false)
-            Alert.alert("OTP Sent", "We've sent an OTP to the Aadhaar-linked phone. Enter the OTP to continue.")
+            Alert.alert("OTP Sent", `We've sent an OTP to ${TWILIO_CONFIG.verifiedNumber}. Enter the OTP to continue.`)
             return
           } catch (e) {
             setIsLoading(false)
@@ -209,15 +286,22 @@ export default function Register() {
             return
           }
         }
-        if (formData.backend.otpPhase === "sent") {
-          if (!formData.backend.otpInput || formData.backend.otpInput.length < 6) {
+
+        if (formData.aadhaarOtp.phase === "sent") {
+          if (!formData.aadhaarOtp.input || formData.aadhaarOtp.input.length < 6) {
             setIsLoading(false)
             Alert.alert("Enter OTP", "Please enter the 6-digit OTP to continue.")
             return
           }
           try {
-            await verifyTripOtp(formData.backend.otpInput)
-            setFormData((p) => ({ ...p, backend: { ...p.backend, otpPhase: "verified" } }))
+            await verifyTwilioOTP(formData.aadhaarOtp.input)
+            setFormData((p) => ({
+              ...p,
+              aadhaarOtp: {
+                ...p.aadhaarOtp,
+                phase: "verified",
+              },
+            }))
             // proceed to trip creation in the same submit click
           } catch (e) {
             setIsLoading(false)
@@ -225,121 +309,116 @@ export default function Register() {
             return
           }
         }
-      }
-      else {
-        // Backend requires Aadhaar OTP verification; block passport-only flow for now
+      } else {
+        // Require Aadhaar for now
         setIsLoading(false)
         Alert.alert("Identity required", "Aadhaar OTP verification is required to register a trip.")
         return
       }
 
-      // 2) Create trip on backend (maps to Django view expectations)
-      const tripPayload = {
-        // Backend uses start_date, end_date, region, mode, hotel_name, stoppages
-        start_date: formData.startDate ? new Date(formData.startDate).toISOString().slice(0, 10) : undefined,
-        end_date: formData.startDate ? new Date(new Date(formData.startDate).getTime() + 24*3600*1000).toISOString().slice(0, 10) : undefined,
-        region: formData.destination || "",
-        mode: formData.travelMode || "",
-        hotel_name: (formData.bookings?.[0]?.notes || "").slice(0, 120),
-        stoppages: (formData.bookings || []).map((b) => ({ ref: b.bookingId, note: b.notes })).slice(0, 10),
-      }
-
-      // Remove undefined keys
-      Object.keys(tripPayload).forEach((k) => tripPayload[k] === undefined && delete tripPayload[k])
-
-      let backendTrip
+      // 2) Persist app state locally
       try {
-        backendTrip = await createTrip(tripPayload)
-      } catch (e) {
-        // If backend rejects due to OTP not verified for some race, hint user
-        setIsLoading(false)
-        Alert.alert("Trip creation failed", e.message || "Please verify OTP and try again.")
-        return
-      }
+        await AsyncStorage.setItem("registerForm", JSON.stringify(formData))
 
-      // 3) Persist minimal app state locally for other screens
-      try {
-  // Persist the full registration form for detail views
-  await AsyncStorage.setItem("registerForm", JSON.stringify(formData))
+        const contactsCount = (formData.contacts || []).length || 0
+        const parsedStart = (() => {
+          const s = String(formData.startDate || "").trim()
+          if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
+            const [dd, mm, yyyy] = s.split("/")
+            return `${yyyy}-${mm}-${dd}T09:00:00`
+          }
+          return s || new Date(Date.now() + 24 * 3600 * 1000).toISOString()
+        })()
 
-      const contactsCount = (formData.contacts || []).length || 0
-      const parsedStart = (() => {
-        // accept DD/MM/YYYY or ISO-like string
-        const s = String(formData.startDate || "").trim()
-        if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
-          const [dd, mm, yyyy] = s.split("/")
-          return `${yyyy}-${mm}-${dd}T09:00:00`
-        }
-        return s || new Date(Date.now() + 24*3600*1000).toISOString()
-      })()
-      const trip = {
-        destination: formData.destination || "Your Destination",
-        startDate: parsedStart,
-        status: "active",
-        emergencyContacts: contactsCount,
-      }
-      await AsyncStorage.setItem("activeTrip", JSON.stringify(trip))
-  // Also persist the startDate by itself for quick reads
-  await AsyncStorage.setItem("startDate", parsedStart)
-
-      // Append to trip history as a scheduled trip so History screen shows it
-      try {
-        const histRaw = (await AsyncStorage.getItem("tripHistory")) || "[]"
-        const hist = Array.isArray(JSON.parse(histRaw)) ? JSON.parse(histRaw) : []
-        const historyItem = {
-          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          startPoint: formData?.countryOfIssuance || "Unknown",
-          endPoint: formData.destination || trip.destination,
-          destination: formData.destination || trip.destination,
+        const trip = {
+          destination: formData.destination || "Your Destination",
           startDate: parsedStart,
-          travelMode: formData.travelMode,
-          efirCount: 0,
-          sosCount: 0,
-          status: "scheduled",
+          status: "active",
+          emergencyContacts: contactsCount,
         }
-        const nextHist = [historyItem, ...hist].slice(0, 50) // keep last 50
-        await AsyncStorage.setItem("tripHistory", JSON.stringify(nextHist))
-      } catch {}
-    } catch {}
+        await AsyncStorage.setItem("activeTrip", JSON.stringify(trip))
+        await AsyncStorage.setItem("startDate", parsedStart)
 
-    setIsLoading(false)
-    Alert.alert("Success", "Trip registered successfully!", [
-      { text: "OK", onPress: () => router.replace("/safety") },
-    ])
-  } catch (err) {
+        // Append to trip history
+        try {
+          const histRaw = (await AsyncStorage.getItem("tripHistory")) || "[]"
+          const hist = Array.isArray(JSON.parse(histRaw)) ? JSON.parse(histRaw) : []
+          const historyItem = {
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            startPoint: formData?.countryOfIssuance || "Unknown",
+            endPoint: formData.destination || trip.destination,
+            destination: formData.destination || trip.destination,
+            startDate: parsedStart,
+            travelMode: formData.travelMode,
+            efirCount: 0,
+            sosCount: 0,
+            status: "scheduled",
+          }
+          const nextHist = [historyItem, ...hist].slice(0, 50)
+          await AsyncStorage.setItem("tripHistory", JSON.stringify(nextHist))
+        } catch {}
+      } catch {}
+
+      setIsLoading(false)
+      Alert.alert("Success", "Trip registered successfully!", [
+        { text: "OK", onPress: () => router.replace("/safety") },
+      ])
+    } catch (err) {
       setIsLoading(false)
       Alert.alert("Error", err?.message || "Something went wrong. Please try again.")
+    }
   }
 
-  }
-
-  // Invite flow instead of OTP: create a pending invite in AsyncStorage for the contact to accept in emercontact page
-  const sendInvite = async (contactIndex) => {
+  // Send OTP to emergency contact
+  const sendContactOTP = async (contactIndex) => {
     const contact = formData.contacts[contactIndex]
+
+    if (!contact.phone || !validatePhone(contact.phone)) {
+      Alert.alert("Invalid Phone", "Please enter a valid 10-digit phone number.")
+      return
+    }
+
     try {
-      const raw = (await AsyncStorage.getItem("emerInvites")) || "[]"
-      const list = JSON.parse(raw)
-      const invite = {
-        id: `${Date.now()}_${contact.phone}`,
-        status: "pending",
-        contact: { name: contact.name, phone: contact.phone },
-        sender: { name: "You", phone: "" },
-        trip: {
-          destination: formData.destination || "Your Destination",
-          startDate: formData.startDate || new Date(Date.now() + 3600 * 1000).toISOString(),
-          travelMode: formData.travelMode,
-        },
-        createdAt: new Date().toISOString(),
-      }
-      const next = Array.isArray(list) ? [...list, invite] : [invite]
-      await AsyncStorage.setItem("emerInvites", JSON.stringify(next))
-      Alert.alert("Invite Sent", `An invite has been sent to ${contact.phone}. They can accept it in their Emergency Center.`)
-      // Mark locally as "invited" for UI feedback
+      const result = await sendTwilioOTP()
+
+      // Update contact with OTP sent status
       const updatedContacts = [...formData.contacts]
-      updatedContacts[contactIndex].otpSent = true
+      updatedContacts[contactIndex] = {
+        ...updatedContacts[contactIndex],
+        otpSent: true,
+        verificationSid: result.sid,
+      }
       setFormData({ ...formData, contacts: updatedContacts })
+
+      Alert.alert("OTP Sent", `An OTP has been sent to ${TWILIO_CONFIG.verifiedNumber} for contact verification.`)
     } catch (e) {
-      Alert.alert("Error", "Could not create invite. Please try again.")
+      Alert.alert("Error", e.message || "Failed to send OTP")
+    }
+  }
+
+  // Verify emergency contact OTP
+  const verifyContactOTP = async (contactIndex) => {
+    const contact = formData.contacts[contactIndex]
+
+    if (!contact.otp || contact.otp.length < 6) {
+      Alert.alert("Enter OTP", "Please enter the 6-digit OTP.")
+      return
+    }
+
+    try {
+      await verifyTwilioOTP(contact.otp)
+
+      // Mark contact as verified
+      const updatedContacts = [...formData.contacts]
+      updatedContacts[contactIndex] = {
+        ...updatedContacts[contactIndex],
+        verified: true,
+      }
+      setFormData({ ...formData, contacts: updatedContacts })
+
+      Alert.alert("Verified", "Emergency contact has been verified successfully!")
+    } catch (e) {
+      Alert.alert("Invalid OTP", e.message || "Please check the OTP and try again.")
     }
   }
 
@@ -478,36 +557,49 @@ export default function Register() {
                 <Text style={styles.errorText}>{errors.aadhaarNumber}</Text>
               </View>
             )}
-            {/* OTP inline section once sent */}
-            {formData.backend.otpPhase !== "idle" && (
+
+            {formData.aadhaarOtp.phase !== "idle" && (
               <View style={{ marginTop: 12, gap: 8 }}>
                 <Text style={styles.inputLabel}>Enter OTP</Text>
+                <Text style={styles.otpInfo}>OTP sent to {TWILIO_CONFIG.verifiedNumber}</Text>
                 <View style={[styles.inputWithIcon]}>
                   <TextInput
                     style={styles.input}
                     placeholder="6-digit OTP"
                     placeholderTextColor={COLORS.gray}
-                    value={formData.backend.otpInput}
-                    onChangeText={(text) => setFormData((p) => ({ ...p, backend: { ...p.backend, otpInput: text } }))}
+                    value={formData.aadhaarOtp.input}
+                    onChangeText={(text) =>
+                      setFormData((p) => ({
+                        ...p,
+                        aadhaarOtp: { ...p.aadhaarOtp, input: text },
+                      }))
+                    }
                     keyboardType="number-pad"
                     maxLength={6}
                     accessibilityLabel="OTP input"
                   />
                   <Ionicons name="key" size={20} color={COLORS.primary} />
                 </View>
-                {formData.backend.otpPhase === "verified" && (
+                {formData.aadhaarOtp.phase === "verified" && (
                   <View style={styles.verifiedContainer}>
                     <Ionicons name="checkmark-circle" size={20} color={COLORS.success} />
                     <Text style={styles.verifiedText}>OTP verified</Text>
                   </View>
                 )}
-                <View style={{ flexDirection: 'row', gap: 12 }}>
+                <View style={{ flexDirection: "row", gap: 12 }}>
                   <TouchableOpacity
                     style={[styles.otpButton]}
                     onPress={async () => {
                       try {
-                        await sendTripOtp(formData.aadhaarNumber)
-                        setFormData((p) => ({ ...p, backend: { ...p.backend, otpPhase: "sent" } }))
+                        const result = await sendTwilioOTP()
+                        setFormData((p) => ({
+                          ...p,
+                          aadhaarOtp: {
+                            ...p.aadhaarOtp,
+                            phase: "sent",
+                            verificationSid: result.sid,
+                          },
+                        }))
                         Alert.alert("OTP Sent", "OTP has been re-sent.")
                       } catch (e) {
                         Alert.alert("Error", e.message || "Failed to send OTP")
@@ -522,8 +614,11 @@ export default function Register() {
                     style={[styles.verifyButton]}
                     onPress={async () => {
                       try {
-                        await verifyTripOtp(formData.backend.otpInput)
-                        setFormData((p) => ({ ...p, backend: { ...p.backend, otpPhase: "verified" } }))
+                        await verifyTwilioOTP(formData.aadhaarOtp.input)
+                        setFormData((p) => ({
+                          ...p,
+                          aadhaarOtp: { ...p.aadhaarOtp, phase: "verified" },
+                        }))
                         Alert.alert("Verified", "OTP verified. You can continue.")
                       } catch (e) {
                         Alert.alert("Invalid OTP", e.message || "Please try again.")
@@ -646,20 +741,8 @@ export default function Register() {
 
         <View style={styles.inputWrapper}>
           <Text style={styles.inputLabel}>Start Date & Time</Text>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => {
-              setFocusedInput("startDate")
-              const base = formData.startDate ? new Date(formData.startDate) : new Date()
-              setTempStartDate(base)
-              if (Platform.OS === "android") {
-                setShowStartDatePickerAndroid(true)
-              } else {
-                setShowStartPicker(true)
-              }
-            }}
-            accessibilityLabel="Open start date and time picker"
-          >
+
+          {Platform.OS === "web" ? (
             <View
               style={[
                 styles.inputWithIcon,
@@ -667,14 +750,62 @@ export default function Register() {
                 errors.startDate && styles.inputError,
               ]}
             >
-              <Text style={styles.input}>
-                {formData.startDate
-                  ? formatDisplayDate(new Date(formData.startDate))
-                  : "Select date & time"}
-              </Text>
+              <input
+                type="datetime-local"
+                value={formData.startDate ? new Date(formData.startDate).toISOString().slice(0, 16) : ""}
+                onChange={(e) => {
+                  const value = e.target.value
+                  if (value) {
+                    const iso = new Date(value).toISOString()
+                    setFormData({ ...formData, startDate: iso })
+                    setErrors((prev) => ({ ...prev, startDate: undefined }))
+                  }
+                }}
+                onFocus={() => setFocusedInput("startDate")}
+                onBlur={() => setFocusedInput(null)}
+                min={new Date().toISOString().slice(0, 16)}
+                style={{
+                  flex: 1,
+                  fontSize: 16,
+                  color: COLORS.secondary,
+                  fontWeight: "500",
+                  border: "none",
+                  outline: "none",
+                  backgroundColor: "transparent",
+                }}
+              />
               <Ionicons name="calendar" size={20} color={COLORS.primary} />
             </View>
-          </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                setFocusedInput("startDate")
+                const base = formData.startDate ? new Date(formData.startDate) : new Date()
+                setTempStartDate(base)
+                if (Platform.OS === "android") {
+                  setShowStartDatePickerAndroid(true)
+                } else {
+                  setShowStartPicker(true)
+                }
+              }}
+              accessibilityLabel="Open start date and time picker"
+            >
+              <View
+                style={[
+                  styles.inputWithIcon,
+                  focusedInput === "startDate" && styles.inputFocused,
+                  errors.startDate && styles.inputError,
+                ]}
+              >
+                <Text style={styles.input}>
+                  {formData.startDate ? formatDisplayDate(new Date(formData.startDate)) : "Select date & time"}
+                </Text>
+                <Ionicons name="calendar" size={20} color={COLORS.primary} />
+              </View>
+            </TouchableOpacity>
+          )}
+
           {errors.startDate && (
             <View style={styles.errorContainer}>
               <Ionicons name="alert-circle" size={16} color={COLORS.error} />
@@ -693,7 +824,6 @@ export default function Register() {
               setShowStartDatePickerAndroid(false)
               if (event.type === "set" && selectedDate) {
                 const d = new Date(selectedDate)
-                // keep previously selected time
                 const h = tempStartDate.getHours()
                 const m = tempStartDate.getMinutes()
                 d.setHours(h, m, 0, 0)
@@ -730,30 +860,40 @@ export default function Register() {
 
         {showStartPicker && Platform.OS === "ios" && (
           <View style={styles.pickerOverlay}>
-            <TouchableOpacity style={styles.pickerBackdrop} activeOpacity={1} onPress={() => {
-              setFocusedInput(null)
-              setShowStartPicker(false)
-            }} />
+            <TouchableOpacity
+              style={styles.pickerBackdrop}
+              activeOpacity={1}
+              onPress={() => {
+                setFocusedInput(null)
+                setShowStartPicker(false)
+              }}
+            />
             <View style={styles.pickerSheet}>
               <View style={styles.pickerHeader}>
                 <Text style={styles.pickerTitle}>Select start date & time</Text>
                 <View style={styles.pickerActions}>
-                  <TouchableOpacity onPress={() => {
-                    setFocusedInput(null)
-                    setShowStartPicker(false)
-                  }} accessibilityLabel="Cancel date selection">
+                  <TouchableOpacity
+                    onPress={() => {
+                      setFocusedInput(null)
+                      setShowStartPicker(false)
+                    }}
+                    accessibilityLabel="Cancel date selection"
+                  >
                     <Text style={styles.pickerActionText}>Cancel</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={async () => {
-                    const iso = tempStartDate.toISOString()
-                    setFormData({ ...formData, startDate: iso })
-                    try {
-                      await AsyncStorage.setItem("startDate", iso)
-                    } catch {}
-                    setErrors((prev) => ({ ...prev, startDate: undefined }))
-                    setFocusedInput(null)
-                    setShowStartPicker(false)
-                  }} accessibilityLabel="Confirm date selection">
+                  <TouchableOpacity
+                    onPress={async () => {
+                      const iso = tempStartDate.toISOString()
+                      setFormData({ ...formData, startDate: iso })
+                      try {
+                        await AsyncStorage.setItem("startDate", iso)
+                      } catch {}
+                      setErrors((prev) => ({ ...prev, startDate: undefined }))
+                      setFocusedInput(null)
+                      setShowStartPicker(false)
+                    }}
+                    accessibilityLabel="Confirm date selection"
+                  >
                     <Text style={[styles.pickerActionText, styles.pickerActionPrimary]}>Done</Text>
                   </TouchableOpacity>
                 </View>
@@ -908,35 +1048,54 @@ export default function Register() {
                 )}
               </View>
 
-              {/* Invite button shown until contact accepts from their app */}
               {!contact.verified && (
                 <TouchableOpacity
                   style={[
                     styles.otpButton,
                     (!contact.phone || !validatePhone(contact.phone)) && styles.otpButtonDisabled,
                   ]}
-                  onPress={() => sendInvite(index)}
+                  onPress={() => sendContactOTP(index)}
                   disabled={!contact.phone || !validatePhone(contact.phone)}
                   activeOpacity={0.8}
-                  accessibilityLabel={`${contact.otpSent ? "Resend" : "Send"} invite for contact ${index + 1}`}
+                  accessibilityLabel={`${contact.otpSent ? "Resend" : "Send"} OTP for contact ${index + 1}`}
                 >
                   <Ionicons name="shield-checkmark" size={16} color={COLORS.white} />
-                  <Text style={styles.otpButtonText}>{contact.otpSent ? "Resend Invite" : "Send Invite"}</Text>
+                  <Text style={styles.otpButtonText}>{contact.otpSent ? "Resend OTP" : "Send OTP"}</Text>
                 </TouchableOpacity>
               )}
             </View>
-            {/* After invite is sent, we show a waiting message until the contact accepts */}
+
             {contact.otpSent && !contact.verified && (
-              <View style={styles.verifiedContainer}>
-                <Ionicons name="time" size={20} color={COLORS.primary} />
-                <Text style={[styles.verifiedText, { color: COLORS.primary }]}>Waiting for contact to accept invite…</Text>
+              <View style={styles.otpContainer}>
+                <View style={styles.otpInputWrapper}>
+                  <Text style={styles.inputLabel}>Enter OTP</Text>
+                  <Text style={styles.otpInfo}>OTP sent to {TWILIO_CONFIG.verifiedNumber}</Text>
+                  <TextInput
+                    style={styles.otpInput}
+                    placeholder="6-digit OTP"
+                    placeholderTextColor={COLORS.gray}
+                    value={contact.otp}
+                    onChangeText={(text) => updateContact(index, "otp", text)}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    accessibilityLabel={`Contact ${index + 1} OTP input`}
+                  />
+                </View>
+                <TouchableOpacity
+                  style={styles.verifyButton}
+                  onPress={() => verifyContactOTP(index)}
+                  accessibilityLabel={`Verify OTP for contact ${index + 1}`}
+                >
+                  <Ionicons name="checkmark" size={16} color={COLORS.white} />
+                  <Text style={styles.verifyButtonText}>Verify</Text>
+                </TouchableOpacity>
               </View>
             )}
 
             {contact.verified && (
               <View style={styles.verifiedContainer}>
                 <Ionicons name="checkmark-circle" size={20} color={COLORS.success} />
-                <Text style={styles.verifiedText}>Contact accepted your invite. Updates will be shared.</Text>
+                <Text style={styles.verifiedText}>Contact verified successfully!</Text>
               </View>
             )}
           </View>
@@ -1025,7 +1184,9 @@ export default function Register() {
   )
 }
 
-function pad2(n) { return n.toString().padStart(2, "0") }
+function pad2(n) {
+  return n.toString().padStart(2, "0")
+}
 function formatDisplayDate(d) {
   try {
     const day = pad2(d.getDate())
@@ -1242,6 +1403,12 @@ const styles = StyleSheet.create({
     color: COLORS.error,
     fontSize: 14,
     fontWeight: "500",
+  },
+  otpInfo: {
+    fontSize: 14,
+    color: COLORS.gray,
+    fontStyle: "italic",
+    marginBottom: 8,
   },
   dateRow: { flexDirection: "column" },
   dateInput: { flex: 1 },
@@ -1526,7 +1693,6 @@ const styles = StyleSheet.create({
   loadingSpinner: {
     marginRight: 8,
   },
-  // iOS picker overlay styles
   pickerOverlay: {
     position: "absolute",
     left: 0,
