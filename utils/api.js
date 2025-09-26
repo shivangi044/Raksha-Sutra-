@@ -1,8 +1,8 @@
 // utils/api.js or root/api.js
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export const API_BASE_URL = "http://192.168.29.239:8000/";
-export const API_BASE_URL = "http://192.168.0.157:8000";
+export const API_BASE_URL = "http://10.189.173.126:8000/";
+
 
 // utils/api.js
 export async function loginUser(email, password) {
