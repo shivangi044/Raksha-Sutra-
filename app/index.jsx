@@ -6,7 +6,7 @@ import { useFocusEffect } from "@react-navigation/native"
 import { LinearGradient } from "expo-linear-gradient"
 import { useRouter } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, View, TouchableWithoutFeedback } from "react-native"
+import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableWithoutFeedback, View } from "react-native"
 import { AnimatedCircularProgress } from "react-native-circular-progress"
 
 export default function Index() {
@@ -94,6 +94,8 @@ export default function Index() {
     setIsLoggedIn(false)
     setActiveTrip(null)
     setMenuOpen(false)
+    // Navigate back to Sign In page
+    try { router.replace("/login") } catch { router.push("/login") }
   }
 
   const handleLogin = async () => {
