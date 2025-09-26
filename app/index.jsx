@@ -709,9 +709,10 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   dropdown: {
-    position: "absolute",
+    position: "relative",
     right: 0,
-    top: 52,
+    top: 12,
+    
     backgroundColor: "#fff",
     borderRadius: 12,
     paddingVertical: 8,
