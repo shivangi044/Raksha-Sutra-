@@ -15,9 +15,11 @@ import {
   Vibration,
   View
 } from 'react-native';
+import { useI18n } from "../utils/i18n";
 
 export default function SOSPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const [isPressed, setIsPressed] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -171,7 +173,7 @@ export default function SOSPage() {
         >
           <Ionicons name="arrow-back" size={24} color="#fff" />
         </Pressable>
-        <Text style={styles.headerTitle}>Emergency SOS</Text>
+  <Text style={styles.headerTitle}>{t('sos.title')}</Text>
         <View style={styles.placeholder} />
       </View>
 
@@ -189,9 +191,9 @@ export default function SOSPage() {
 
         {/* Main SOS Button */}
         <View style={styles.sosContainer}>
-          <Text style={styles.sosTitle}>Emergency Assistance</Text>
+          <Text style={styles.sosTitle}>{t('sos.assist')}</Text>
           <Text style={styles.sosSubtitle}>
-            Press and hold for 3 seconds to activate emergency alert
+            {t('sos.holdInfo')}
           </Text>
           
           <Animated.View 
@@ -225,13 +227,13 @@ export default function SOSPage() {
           </Animated.View>
           
           {isPressed && (
-            <Text style={styles.holdInstruction}>Keep holding...</Text>
+            <Text style={styles.holdInstruction}>{t('sos.keepHolding')}</Text>
           )}
         </View>
 
         {/* Quick Emergency Contacts */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick Emergency Contacts</Text>
+          <Text style={styles.sectionTitle}>{t('sos.quickContacts')}</Text>
           <View style={styles.emergencyGrid}>
             {emergencyNumbers.map((item, index) => (
               <Pressable
@@ -254,7 +256,7 @@ export default function SOSPage() {
 
         {/* Safety Tips */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Emergency Safety Tips</Text>
+          <Text style={styles.sectionTitle}>{t('sos.safetyTips')}</Text>
           <View style={styles.tipsContainer}>
             {safetyTips.map((tip, index) => (
               <View key={index} style={styles.tipItem}>

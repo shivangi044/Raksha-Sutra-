@@ -19,9 +19,11 @@ import {
   View,
 } from "react-native";
 import { AnimatedCircularProgress } from "react-native-circular-progress";
+import { useI18n } from "../utils/i18n";
 
 export default function Index() {
   const router = useRouter();
+  const { t } = useI18n();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [userName, setUserName] = useState("Traveler");
   const [activeTrip, setActiveTrip] = useState(null);
@@ -292,7 +294,7 @@ export default function Index() {
               style={styles.primaryButton}
               onPress={() => router.push("/login")}
             >
-              <Text style={styles.primaryButtonText}>Sign In</Text>
+              <Text style={styles.primaryButtonText}>{t('login.signIn')}</Text>
             </Pressable>
             <Pressable
               style={styles.secondaryButton}
@@ -351,7 +353,7 @@ export default function Index() {
                     hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
                   >
                     <Ionicons name="settings" size={16} color="#1F2937" />
-                    <Text style={styles.dropdownText}>Settings</Text>
+                    <Text style={styles.dropdownText}>{t('common.settings')}</Text>
                   </Pressable>
                   <View style={styles.dropdownDivider} />
                   <Pressable

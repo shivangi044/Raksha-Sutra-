@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import { useI18n } from "../utils/i18n";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
@@ -19,6 +20,7 @@ import { loginDjango } from "../utils/api";
 const { width, height } = Dimensions.get("window");
 
 export default function LoginScreen({ navigation }) {
+  const { t } = useI18n();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -37,7 +39,7 @@ export default function LoginScreen({ navigation }) {
 
   const handleLogin = async () => {
     if (!username.trim() || !password.trim()) {
-      setErrorMsg("Please fill in all fields");
+      setErrorMsg(t("login.invalid"));
       return;
     }
 
@@ -72,14 +74,14 @@ export default function LoginScreen({ navigation }) {
       router.replace("/");
     } catch (error) {
       console.error("🔐 Login error:", error);
-      let errorMessage = "Invalid credentials";
+  let errorMessage = t("login.invalid");
 
       // Show more specific error messages
       if (error.message) {
         if (error.message.toLowerCase().includes("network")) {
-          errorMessage = "Network error. Check your connection and server.";
+          errorMessage = t("login.networkError");
         } else if (error.message.toLowerCase().includes("unable to")) {
-          errorMessage = "Cannot connect to server. Please check your network.";
+          errorMessage = t("login.cannotConnect");
         } else {
           errorMessage = error.message;
         }
@@ -105,15 +107,15 @@ export default function LoginScreen({ navigation }) {
                 <View style={styles.logoInner} />
               </View>
             </View>
-            <Text style={styles.title}>Welcome Back</Text>
-            <Text style={styles.subtitle}>Sign in to continue</Text>
+            <Text style={styles.title}>{t("login.title")}</Text>
+            <Text style={styles.subtitle}>{t("login.subtitle")}</Text>
           </View>
 
           {/* Form */}
           <View style={styles.form}>
             <View style={styles.inputContainer}>
               <TextInput
-                placeholder="Username"
+                placeholder={t("login.username")}
                 placeholderTextColor="#A0A5BA"
                 value={username}
                 onChangeText={(text) => {
@@ -130,7 +132,7 @@ export default function LoginScreen({ navigation }) {
 
             <View style={styles.inputContainer}>
               <TextInput
-                placeholder="Password"
+                placeholder={t("login.password")}
                 placeholderTextColor="#A0A5BA"
                 value={password}
                 onChangeText={(text) => {
@@ -161,9 +163,18 @@ export default function LoginScreen({ navigation }) {
               disabled={isLoading}
             >
               <Text style={styles.loginButtonText}>
-                {isLoading ? "Signing In..." : "Sign In"}
+                {isLoading ? t("login.signingIn") : t("login.signIn")}
               </Text>
             </TouchableOpacity>
+
+            {/* Sign up CTA for new users */}
+            <View style={{ height: 16 }} />
+            <View style={styles.signupContainer}>
+              <Text style={styles.signupText}>{t("login.noAccount", "Don’t have an account?")} </Text>
+              <TouchableOpacity onPress={() => router.push("/signup")}>
+                <Text style={styles.signupLink}>{t("login.signUp", "Create Account")}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </Animated.View>
       </KeyboardAvoidingView>

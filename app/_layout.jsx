@@ -1,9 +1,11 @@
 // app/_layout.jsx
 import { Stack } from "expo-router";
+import { I18nProvider } from "../utils/i18n";
 
 export default function RootLayout() {
   return (
-  <Stack screenOptions={{ headerShown: false }}>
+  <I18nProvider>
+    <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="login" options={{ title: "Login" }} />
       <Stack.Screen name="signup" options={{ title: "Sign Up" }} />
       <Stack.Screen name="register" options={{ title: "Register" }} />
@@ -21,5 +23,6 @@ export default function RootLayout() {
         }} 
       />
     </Stack>
+  </I18nProvider>
   );
 }

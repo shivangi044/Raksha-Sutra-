@@ -16,9 +16,11 @@ import {
   View,
 } from "react-native";
 import { AnimatedCircularProgress } from "react-native-circular-progress";
+import { useI18n } from "../utils/i18n";
 
 export default function History() {
   const router = useRouter();
+  const { t } = useI18n();
   const [loading, setLoading] = useState(true);
   const [trips, setTrips] = useState([]);
 
@@ -146,7 +148,7 @@ export default function History() {
           <Pressable style={styles.navBtn} onPress={() => router.back()}>
             <Ionicons name="chevron-back" size={22} color="#111827" />
           </Pressable>
-          <Text style={styles.title}>Trip History</Text>
+          <Text style={styles.title}>{t("history.title")}</Text>
           <View style={{ width: 36 }} />
         </View>
 
@@ -158,16 +160,16 @@ export default function History() {
           {!loading && !hasTrips ? (
             <View style={styles.emptyCard}>
               <Ionicons name="time" size={28} color="#6366F1" />
-              <Text style={styles.emptyTitle}>No trip created yet</Text>
+              <Text style={styles.emptyTitle}>{t("history.emptyTitle")}</Text>
               <Text style={styles.emptySub}>
-                Create your first trip to see it here.
+                {t("history.emptySub")}
               </Text>
               <Pressable
                 style={styles.primaryBtn}
                 onPress={() => router.push("/register")}
               >
                 <Ionicons name="navigate" size={18} color="#fff" />
-                <Text style={styles.primaryBtnText}>Register a Trip</Text>
+                <Text style={styles.primaryBtnText}>{t("history.registerTrip")}</Text>
               </Pressable>
             </View>
           ) : null}
