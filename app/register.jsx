@@ -3,6 +3,8 @@
 import { Ionicons } from "@expo/vector-icons"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 import DateTimePicker from "@react-native-community/datetimepicker"
+import axios from "axios"
+import { encode as b64encode } from "base-64"
 import { useRouter } from "expo-router"
 import { useEffect, useState } from "react"
 import {
@@ -18,7 +20,8 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  } from "react-native"
+} from "react-native"
+import { getSafetyScoreMock } from "../utils/safety"
 
 const { width, height } = Dimensions.get("window")
 
@@ -40,11 +43,115 @@ const COLORS = {
 }
 
 // Twilio configuration
+// NOTE: Do NOT keep secrets in client apps for production. Move these to a backend.
 const TWILIO_CONFIG = {
   accountSid: "AC081975f9a3f7a7f931018acf95f94c1f",
   authToken: "84736fc59d3342bb7ec21cbc5e6d910d",
   serviceId: "VAe8540c0da028f759d2362bab90fa427c",
   verifiedNumber: "+917000594002", // Fixed number for free account
+}
+
+// Helpers for RN compatibility
+const toBase64 = (str) => {
+  try {
+    // btoa may not exist in some RN runtimes
+    // eslint-disable-next-line no-undef
+    return btoa(str)
+  } catch (e) {
+    // Fallback using Buffer if available
+    try {
+      // eslint-disable-next-line no-undef
+      return Buffer.from(str, "utf8").toString("base64")
+    } catch {
+      try {
+        return b64encode(str)
+      } catch {
+        throw new Error("Base64 encoding not supported in this environment")
+      }
+    }
+  }
+}
+
+const formEncode = (obj) =>
+  Object.keys(obj)
+    .filter((k) => obj[k] !== undefined && obj[k] !== null)
+    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(String(obj[k]))}`)
+    .join("&")
+
+const toE164 = (phone) => {
+  // Very lightweight normalizer for Indian numbers by default; adjust if needed
+  const digits = String(phone || "").replace(/\D/g, "")
+  if (!digits) return ""
+  if (digits.startsWith("91") && digits.length === 12) return "+" + digits
+  if (digits.length === 10) return "+91" + digits
+  if (digits.startsWith("+")) return digits
+  return "+" + digits
+}
+
+// Low-level poster that retries with FormData if Twilio claims missing params
+const twilioPost = async (path, payload) => {
+  const url = `https://verify.twilio.com/v2/Services/${TWILIO_CONFIG.serviceId}/${path}`
+  const authHeader = "Basic " + toBase64(`${TWILIO_CONFIG.accountSid}:${TWILIO_CONFIG.authToken}`)
+
+  // Attempt 1: x-www-form-urlencoded via axios
+  try {
+    const body = formEncode(payload)
+    const { data, status } = await axios.post(url, body, {
+      headers: {
+        Authorization: authHeader,
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        Accept: "application/json",
+      },
+      transformRequest: [(d) => d],
+    })
+    return { data, status }
+  } catch (err1) {
+    const msg = err1?.response?.data?.message || err1?.message || ""
+    // If Twilio says parameters are missing, retry with multipart/form-data
+    if (/Missing required parameter/i.test(msg)) {
+      try {
+        const fd = new FormData()
+        Object.entries(payload).forEach(([k, v]) => fd.append(k, String(v)))
+        const { data, status } = await axios.post(url, fd, {
+          headers: {
+            Authorization: authHeader,
+            // Let axios set multipart boundary automatically
+            Accept: "application/json",
+          },
+        })
+        return { data, status }
+      } catch (err2) {
+        // Final fallback: raw fetch with strict Content-Type (no charset)
+        try {
+          const body = formEncode(payload)
+          const res = await fetch(url, {
+            method: "POST",
+            headers: {
+              Authorization: authHeader,
+              "Content-Type": "application/x-www-form-urlencoded",
+              Accept: "application/json",
+            },
+            body,
+          })
+          const text = await res.text()
+          let data
+          try {
+            data = JSON.parse(text)
+          } catch {
+            data = { raw: text }
+          }
+          if (res.ok) return { data, status: res.status }
+          const e = new Error(data?.message || text || "Twilio request failed")
+          // Attach response for better error reporting
+          e.response = { data, status: res.status }
+          throw e
+        } catch (err3) {
+          throw err3
+        }
+      }
+    }
+    throw err1
+  }
 }
 
 export default function Register() {
@@ -94,88 +201,37 @@ export default function Register() {
   }, [currentStep])
 
   // Twilio OTP Functions
-  const sendTwilioOTP = async () => {
+  const sendTwilioOTP = async (toNumber = TWILIO_CONFIG.verifiedNumber, channel = "sms") => {
     try {
-      const response = await fetch(`https://verify.twilio.com/v2/Services/${TWILIO_CONFIG.serviceId}/Verifications`, {
-        method: "POST",
-        headers: {
-          Authorization: "Basic " + btoa(`${TWILIO_CONFIG.accountSid}:${TWILIO_CONFIG.authToken}`),
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({
-          To: TWILIO_CONFIG.verifiedNumber,
-          Channel: "sms",
-        }),
+      const { data, status } = await twilioPost("Verifications", {
+        To: toE164(toNumber),
+        Channel: channel,
       })
-
-      const data = await response.json()
-
-      if (response.ok) {
-        return { success: true, sid: data.sid }
-      } else {
-        throw new Error(data.message || "Failed to send OTP")
-      }
+      if (status >= 200 && status < 300) return { success: true, sid: data?.sid }
+      throw new Error(data?.message || "Failed to send OTP")
     } catch (error) {
-      console.error("Twilio OTP Error:", error)
-      throw new Error("Failed to send OTP. Please try again.")
+      const msg = error?.response?.data?.message || error?.message || String(error)
+      console.error("Twilio OTP Error:", msg)
+      throw new Error(msg)
     }
   }
 
-  const verifyTwilioOTP = async (otpCode) => {
+  const verifyTwilioOTP = async (otpCode, toNumber = TWILIO_CONFIG.verifiedNumber) => {
     try {
-      const response = await fetch(
-        `https://verify.twilio.com/v2/Services/${TWILIO_CONFIG.serviceId}/VerificationCheck`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: "Basic " + btoa(`${TWILIO_CONFIG.accountSid}:${TWILIO_CONFIG.authToken}`),
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: new URLSearchParams({
-            To: TWILIO_CONFIG.verifiedNumber,
-            Code: otpCode,
-          }),
-        },
-      )
-
-      const data = await response.json()
-
-      if (response.ok && data.status === "approved") {
-        return { success: true }
-      } else {
-        throw new Error(data.message || "Invalid OTP")
-      }
+      const { data, status } = await twilioPost("VerificationCheck", {
+        To: toE164(toNumber),
+        Code: otpCode,
+      })
+      if (status >= 200 && status < 300 && data?.status === "approved") return { success: true }
+      throw new Error(data?.message || "Invalid OTP")
     } catch (error) {
-      console.error("Twilio Verify Error:", error)
-      throw new Error("Invalid OTP. Please try again.")
+      const msg = error?.response?.data?.message || error?.message || String(error)
+      console.error("Twilio Verify Error:", msg)
+      throw new Error(msg)
     }
   }
 
-  // Poll for accepted invites and mark contacts as verified automatically
-  useEffect(() => {
-    let timer
-    const tick = async () => {
-      try {
-        const raw = (await AsyncStorage.getItem("emerInvites")) || "[]"
-        const invites = JSON.parse(raw)
-        const acceptedPhones = new Set(
-          (Array.isArray(invites) ? invites : []).filter((i) => i?.status === "accepted").map((i) => i?.contact?.phone),
-        )
-        if (acceptedPhones.size > 0) {
-          setFormData((prev) => {
-            const nextContacts = prev.contacts.map((c) => ({
-              ...c,
-              verified: c.verified || acceptedPhones.has(c.phone),
-            }))
-            return { ...prev, contacts: nextContacts }
-          })
-        }
-      } catch {}
-    }
-    timer = setInterval(tick, 3000)
-    tick()
-    return () => clearInterval(timer)
-  }, [])
+  // Do not auto-verify contacts from other signals; require explicit OTP verification.
 
   // Validation functions
   const validateAadhaar = (number) => {
@@ -260,61 +316,67 @@ export default function Register() {
     setIsLoading(true)
 
     try {
-      // 1) If Aadhaar selected, ensure OTP is sent & verified
-      if (formData.idType === "aadhaar") {
-        if (formData.aadhaarOtp.phase === "idle") {
-          if (!validateAadhaar(formData.aadhaarNumber)) {
-            setErrors((prev) => ({ ...prev, aadhaarNumber: "Enter valid 12-digit Aadhaar number" }))
-            setIsLoading(false)
-            return
-          }
-          try {
-            const result = await sendTwilioOTP()
-            setFormData((p) => ({
-              ...p,
-              aadhaarOtp: {
-                ...p.aadhaarOtp,
-                phase: "sent",
-                verificationSid: result.sid,
-              },
-            }))
-            setIsLoading(false)
-            Alert.alert("OTP Sent", `We've sent an OTP to ${TWILIO_CONFIG.verifiedNumber}. Enter the OTP to continue.`)
-            return
-          } catch (e) {
-            setIsLoading(false)
-            Alert.alert("Error", e.message || "Failed to send OTP")
-            return
-          }
-        }
+      // 1) Gatekeeping: allow completion if either Aadhaar OTP is verified OR at least one emergency contact is verified.
+      const hasVerifiedContact = (formData.contacts || []).some((c) => !!c.verified)
+      const isAadhaarVerified = formData.idType === "aadhaar" && formData.aadhaarOtp?.phase === "verified"
 
-        if (formData.aadhaarOtp.phase === "sent") {
-          if (!formData.aadhaarOtp.input || formData.aadhaarOtp.input.length < 6) {
-            setIsLoading(false)
-            Alert.alert("Enter OTP", "Please enter the 6-digit OTP to continue.")
-            return
+      if (!hasVerifiedContact && !isAadhaarVerified) {
+        // If user chose Aadhaar but hasn't finished OTP, guide them through it.
+        if (formData.idType === "aadhaar") {
+          if (formData.aadhaarOtp.phase === "idle") {
+            if (!validateAadhaar(formData.aadhaarNumber)) {
+              setErrors((prev) => ({ ...prev, aadhaarNumber: "Enter valid 12-digit Aadhaar number" }))
+              setIsLoading(false)
+              return
+            }
+            try {
+              const result = await sendTwilioOTP(TWILIO_CONFIG.verifiedNumber)
+              setFormData((p) => ({
+                ...p,
+                aadhaarOtp: {
+                  ...p.aadhaarOtp,
+                  phase: "sent",
+                  verificationSid: result.sid,
+                },
+              }))
+              setIsLoading(false)
+              Alert.alert("OTP Sent", `We've sent an OTP to ${TWILIO_CONFIG.verifiedNumber}. Enter the OTP to continue.`)
+              return
+            } catch (e) {
+              setIsLoading(false)
+              Alert.alert("Error", e.message || "Failed to send OTP")
+              return
+            }
           }
-          try {
-            await verifyTwilioOTP(formData.aadhaarOtp.input)
-            setFormData((p) => ({
-              ...p,
-              aadhaarOtp: {
-                ...p.aadhaarOtp,
-                phase: "verified",
-              },
-            }))
-            // proceed to trip creation in the same submit click
-          } catch (e) {
-            setIsLoading(false)
-            Alert.alert("Invalid OTP", e.message || "Please check the OTP and try again.")
-            return
+
+          if (formData.aadhaarOtp.phase === "sent") {
+            if (!formData.aadhaarOtp.input || formData.aadhaarOtp.input.length < 6) {
+              setIsLoading(false)
+              Alert.alert("Enter OTP", "Please enter the 6-digit OTP to continue.")
+              return
+            }
+            try {
+              await verifyTwilioOTP(formData.aadhaarOtp.input, TWILIO_CONFIG.verifiedNumber)
+              setFormData((p) => ({
+                ...p,
+                aadhaarOtp: {
+                  ...p.aadhaarOtp,
+                  phase: "verified",
+                },
+              }))
+              // proceed to trip creation below
+            } catch (e) {
+              setIsLoading(false)
+              Alert.alert("Invalid OTP", e.message || "Please check the OTP and try again.")
+              return
+            }
           }
+        } else {
+          // Neither Aadhaar verified nor any contact verified
+          setIsLoading(false)
+          Alert.alert("Verification required", "Please verify at least one emergency contact or complete Aadhaar OTP to continue.")
+          return
         }
-      } else {
-        // Require Aadhaar for now
-        setIsLoading(false)
-        Alert.alert("Identity required", "Aadhaar OTP verification is required to register a trip.")
-        return
       }
 
       // 2) Persist app state locally
@@ -339,6 +401,17 @@ export default function Register() {
         }
         await AsyncStorage.setItem("activeTrip", JSON.stringify(trip))
         await AsyncStorage.setItem("startDate", parsedStart)
+        // 2b) Compute safety score using the frontend mock and store it
+        try {
+          const { score } = await getSafetyScoreMock({
+            lat: null,
+            lon: null,
+            destination: trip.destination,
+            startDate: trip.startDate,
+            travelMode: formData.travelMode,
+          })
+          await AsyncStorage.setItem("safetyScore", String(score))
+        } catch {}
 
         // Append to trip history
         try {
@@ -361,9 +434,12 @@ export default function Register() {
       } catch {}
 
       setIsLoading(false)
-      Alert.alert("Success", "Trip registered successfully!", [
-        { text: "OK", onPress: () => router.replace("/safety") },
-      ])
+      // Navigate straight to Home (index) so countdown/safety score show up
+      try {
+        router.replace("/")
+      } catch {
+        try { router.push("/") } catch {}
+      }
     } catch (err) {
       setIsLoading(false)
       Alert.alert("Error", err?.message || "Something went wrong. Please try again.")
@@ -380,7 +456,7 @@ export default function Register() {
     }
 
     try {
-      const result = await sendTwilioOTP()
+      const result = await sendTwilioOTP(contact.phone)
 
       // Update contact with OTP sent status
       const updatedContacts = [...formData.contacts]
@@ -391,7 +467,7 @@ export default function Register() {
       }
       setFormData({ ...formData, contacts: updatedContacts })
 
-      Alert.alert("OTP Sent", `An OTP has been sent to ${TWILIO_CONFIG.verifiedNumber} for contact verification.`)
+  Alert.alert("OTP Sent", `An OTP has been sent to ${toE164(contact.phone)} for contact verification.`)
     } catch (e) {
       Alert.alert("Error", e.message || "Failed to send OTP")
     }
@@ -407,7 +483,7 @@ export default function Register() {
     }
 
     try {
-      await verifyTwilioOTP(contact.otp)
+      await verifyTwilioOTP(contact.otp, contact.phone)
 
       // Mark contact as verified
       const updatedContacts = [...formData.contacts]
@@ -440,6 +516,12 @@ export default function Register() {
   const updateContact = (index, field, value) => {
     const updatedContacts = [...formData.contacts]
     updatedContacts[index][field] = value
+    if (field === "phone") {
+      // Changing phone should require re-verification
+      updatedContacts[index].verified = false
+      updatedContacts[index].otp = ""
+      updatedContacts[index].otpSent = false
+    }
     setFormData({ ...formData, contacts: updatedContacts })
   }
 
@@ -592,7 +674,7 @@ export default function Register() {
                     style={[styles.otpButton]}
                     onPress={async () => {
                       try {
-                        const result = await sendTwilioOTP()
+                        const result = await sendTwilioOTP(TWILIO_CONFIG.verifiedNumber)
                         setFormData((p) => ({
                           ...p,
                           aadhaarOtp: {
@@ -615,7 +697,7 @@ export default function Register() {
                     style={[styles.verifyButton]}
                     onPress={async () => {
                       try {
-                        await verifyTwilioOTP(formData.aadhaarOtp.input)
+                        await verifyTwilioOTP(formData.aadhaarOtp.input, TWILIO_CONFIG.verifiedNumber)
                         setFormData((p) => ({
                           ...p,
                           aadhaarOtp: { ...p.aadhaarOtp, phase: "verified" },
@@ -1070,7 +1152,7 @@ export default function Register() {
               <View style={styles.otpContainer}>
                 <View style={styles.otpInputWrapper}>
                   <Text style={styles.inputLabel}>Enter OTP</Text>
-                  <Text style={styles.otpInfo}>OTP sent to {TWILIO_CONFIG.verifiedNumber}</Text>
+                  <Text style={styles.otpInfo}>OTP sent to {toE164(contact.phone)}</Text>
                   <TextInput
                     style={styles.otpInput}
                     placeholder="6-digit OTP"

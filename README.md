@@ -39,12 +39,38 @@ This command will move the starter code to the **app-example** directory and cre
 
 To learn more about developing your project with Expo, look at the following resources:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
 
 ## Join the community
 
 Join our community of developers creating universal apps.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+
+
+### Twilio Verify (OTP) configuration
+
+This app uses Twilio Verify for OTP. For development, the sample screen makes direct requests to Twilio. Do not ship credentials in a production app—move them to a backend service.
+
+Requirements:
+
+- Twilio Account SID and Auth Token
+- Verify Service SID (SERVICE_SID)
+- Trial accounts can only send SMS to verified recipient numbers. Verify numbers in the Twilio console or upgrade the account.
+
+Development only (in-app):
+
+- The `app/register.jsx` file currently holds temporary config values under `TWILIO_CONFIG`. The code sends a form-encoded body to:
+   - POST https://verify.twilio.com/v2/Services/{SERVICE_SID}/Verifications with `To` and `Channel`
+   - POST https://verify.twilio.com/v2/Services/{SERVICE_SID}/VerificationCheck with `To` and `Code`
+
+Production (recommended):
+
+1. Create a tiny backend that exposes:
+    - POST `/otp/send` { to, channel }
+    - POST `/otp/verify` { to, code }
+2. The backend calls Twilio using server-side secrets (ACCOUNT_SID, AUTH_TOKEN, SERVICE_SID).
+3. Update the app to call your backend instead of Twilio directly.
+
+Notes:
+
+- Twilio requires the `To` parameter to be in E.164 format (e.g., +919876543210). The app normalizes 10‑digit Indian numbers to +91.
+- If you see an error about missing `To` or `Channel`, ensure the body is sent as `application/x-www-form-urlencoded` and includes both fields.

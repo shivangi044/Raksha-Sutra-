@@ -1,19 +1,20 @@
 // app/sos.jsx
-import React, { useState, useRef, useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Animated,
-  Alert,
-  ScrollView,
-  Linking,
-  Vibration,
-  StatusBar
-} from 'react-native';
-import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Animated,
+  Linking,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  Vibration,
+  View
+} from 'react-native';
 
 export default function SOSPage() {
   const router = useRouter();
@@ -95,14 +96,49 @@ export default function SOSPage() {
         {
           text: "Confirm Emergency",
           style: "destructive",
-          onPress: () => {
+          onPress: async () => {
             console.log("SOS Confirmed - Emergency services contacted");
-            // In production: trigger actual emergency protocols
+            await logSOS();
           }
         }
       ]
     );
   };
+
+  async function logSOS() {
+    try {
+      // Load active trip
+      const activeRaw = await AsyncStorage.getItem('activeTrip');
+      let active = null;
+      try { active = activeRaw ? JSON.parse(activeRaw) : null } catch { active = null }
+
+      // Derive a stable tripId for logging
+      const startDate = active?.startDate || null;
+      const endPoint = active?.destination || active?.endPoint || '';
+      const tripId = active?.id || `${startDate || Date.now()}_${endPoint}`;
+
+      // Increment sosCount on active trip, if any
+      if (active) {
+        const current = Number.isFinite(active.sosCount) ? active.sosCount : 0;
+        active.sosCount = current + 1;
+        if (!active.id) active.id = tripId;
+        await AsyncStorage.setItem('activeTrip', JSON.stringify(active));
+      }
+
+      // Append to sosLogs with trip association
+      const rawLogs = (await AsyncStorage.getItem('sosLogs')) || '[]';
+      let logs = [];
+      try { logs = JSON.parse(rawLogs) } catch { logs = [] }
+      const entry = { id: String(Date.now()), tripId, ts: new Date().toISOString() };
+      logs.unshift(entry);
+      await AsyncStorage.setItem('sosLogs', JSON.stringify(logs));
+
+      Alert.alert('SOS Logged', 'Your SOS has been recorded for the current trip.');
+    } catch (e) {
+      console.warn('Failed to log SOS', e);
+      Alert.alert('Error', 'Failed to record SOS. Please try again.');
+    }
+  }
 
   const emergencyNumbers = [
     { name: "Police", number: "911", icon: "shield-outline", color: "#3B82F6" },

@@ -8,6 +8,7 @@ export default function RootLayout() {
       <Stack.Screen name="signup" options={{ title: "Sign Up" }} />
       <Stack.Screen name="register" options={{ title: "Register" }} />
       <Stack.Screen name="index" options={{ title: "Home" }} />
+    <Stack.Screen name="safety" options={{ title: "Safety" }} />
   <Stack.Screen name="profile" options={{ title: "Profile" }} />
   <Stack.Screen name="settings" options={{ title: "Settings" }} />
   <Stack.Screen name="tripdet" options={{ title: "Trip Details" }} />

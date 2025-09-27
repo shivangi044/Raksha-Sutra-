@@ -1,139 +1,164 @@
-"use client"
+"use client";
 
-import { Ionicons } from "@expo/vector-icons"
-import AsyncStorage from "@react-native-async-storage/async-storage"
-import { useFocusEffect } from "@react-navigation/native"
-import { LinearGradient } from "expo-linear-gradient"
-import { useRouter } from "expo-router"
-import { useCallback, useEffect, useRef, useState } from "react"
-import { Alert, Image, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableWithoutFeedback, View } from "react-native"
-import { AnimatedCircularProgress } from "react-native-circular-progress"
+import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect } from "@react-navigation/native";
+import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Alert,
+  Image,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
+import { AnimatedCircularProgress } from "react-native-circular-progress";
 
 export default function Index() {
-  const router = useRouter()
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const [userName, setUserName] = useState("Traveler")
-  const [activeTrip, setActiveTrip] = useState(null)
-  const [safetyScore, setSafetyScore] = useState(92)
-  const [checkingAuth, setCheckingAuth] = useState(true)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [userAvatar, setUserAvatar] = useState(null)
-  const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0, totalMs: 0 })
-  const [countdownPercent, setCountdownPercent] = useState(0)
+  const router = useRouter();
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [userName, setUserName] = useState("Traveler");
+  const [activeTrip, setActiveTrip] = useState(null);
+  const [safetyScore, setSafetyScore] = useState(92);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [userAvatar, setUserAvatar] = useState(null);
+  const [timeLeft, setTimeLeft] = useState({
+    days: 0,
+    hours: 0,
+    minutes: 0,
+    seconds: 0,
+    totalMs: 0,
+  });
+  const [countdownPercent, setCountdownPercent] = useState(0);
   // Emergency Center state
-  const [myPhone, setMyPhone] = useState("")
-  const [myInvites, setMyInvites] = useState([])
-  const initialRemainingRef = useRef(1)
+  const [myPhone, setMyPhone] = useState("");
+  const [myInvites, setMyInvites] = useState([]);
+  const initialRemainingRef = useRef(1);
   const tripHasStarted = (() => {
-    if (!activeTrip?.startDate) return false
-    const ts = new Date(activeTrip.startDate).getTime()
-    return isFinite(ts) && Date.now() >= ts
-  })()
+    if (!activeTrip?.startDate) return false;
+    const ts = new Date(activeTrip.startDate).getTime();
+    return isFinite(ts) && Date.now() >= ts;
+  })();
 
   const checkLogin = useCallback(async () => {
-    const token = await AsyncStorage.getItem("authToken")
+    const token = await AsyncStorage.getItem("authToken");
     // Prefer explicit userName, fallback to name saved in userProfile, then default
-    let nameFromKey = await AsyncStorage.getItem("userName")
-    let nameFromProfile = null
+    let nameFromKey = await AsyncStorage.getItem("userName");
+    let nameFromProfile = null;
     try {
-      const profileRaw = await AsyncStorage.getItem("userProfile")
+      const profileRaw = await AsyncStorage.getItem("userProfile");
       if (profileRaw) {
-        const profile = JSON.parse(profileRaw)
-        nameFromProfile = profile?.name || null
-        setUserAvatar(profile?.avatar || null)
+        const profile = JSON.parse(profileRaw);
+        nameFromProfile = profile?.name || null;
+        setUserAvatar(profile?.avatar || null);
       } else {
-        setUserAvatar(null)
+        setUserAvatar(null);
       }
     } catch {
-      setUserAvatar(null)
+      setUserAvatar(null);
     }
-    const name = nameFromKey || nameFromProfile || "Traveler"
-    const loggedIn = !!token
-    setIsLoggedIn(loggedIn)
-    setUserName(name)
+    const name = nameFromKey || nameFromProfile || "Traveler";
+    const loggedIn = !!token;
+    setIsLoggedIn(loggedIn);
+    setUserName(name);
 
     // Load safety score from AsyncStorage
     try {
-      const storedSafetyScore = await AsyncStorage.getItem("safetyScore")
+      const storedSafetyScore = await AsyncStorage.getItem("safetyScore");
       if (storedSafetyScore) {
-        setSafetyScore(parseInt(storedSafetyScore))
+        setSafetyScore(parseInt(storedSafetyScore));
       }
     } catch (e) {
-      console.log("Error loading safety score:", e)
+      console.log("Error loading safety score:", e);
     }
 
     // Mock logic: read any previously stored trip; do not auto-create one
     if (loggedIn) {
       try {
-        const stored = await AsyncStorage.getItem("activeTrip")
-        setActiveTrip(stored ? JSON.parse(stored) : null)
+        const stored = await AsyncStorage.getItem("activeTrip");
+        setActiveTrip(stored ? JSON.parse(stored) : null);
       } catch (e) {
-        setActiveTrip(null)
+        setActiveTrip(null);
       }
     } else {
-      setActiveTrip(null)
+      setActiveTrip(null);
     }
-    setCheckingAuth(false)
-  }, [])
+    setCheckingAuth(false);
+  }, []);
 
   useEffect(() => {
-    checkLogin()
-  }, [checkLogin])
+    checkLogin();
+  }, [checkLogin]);
 
   useFocusEffect(
     useCallback(() => {
       // Re-check auth each time Home gains focus
-      checkLogin()
-      loadEmergencyContext()
+      checkLogin();
+      loadEmergencyContext();
     }, [checkLogin])
-  )
+  );
 
   const handleLogout = async () => {
-    await AsyncStorage.removeItem("authToken")
-    await AsyncStorage.removeItem("userName")
-    setIsLoggedIn(false)
-    setActiveTrip(null)
-    setMenuOpen(false)
+    await AsyncStorage.removeItem("authToken");
+    await AsyncStorage.removeItem("userName");
+    setIsLoggedIn(false);
+    setActiveTrip(null);
+    setMenuOpen(false);
     // Navigate back to Sign In page
-    try { router.replace("/login") } catch { router.push("/login") }
-  }
+    try {
+      router.replace("/login");
+    } catch {
+      router.push("/login");
+    }
+  };
 
   const handleLogin = async () => {
-    await AsyncStorage.setItem("authToken", "mock-token-123")
-    await AsyncStorage.setItem("userName", "Alex Johnson")
-    setIsLoggedIn(true)
-    setUserName("Alex Johnson")
-  }
+    await AsyncStorage.setItem("authToken", "mock-token-123");
+    await AsyncStorage.setItem("userName", "Alex Johnson");
+    setIsLoggedIn(true);
+    setUserName("Alex Johnson");
+  };
 
   const loadEmergencyContext = useCallback(async () => {
     try {
-      const phone = (await AsyncStorage.getItem("emerMyPhone")) || ""
-      setMyPhone(phone)
-      const raw = (await AsyncStorage.getItem("emerInvites")) || "[]"
-      const list = JSON.parse(raw)
+      const phone = (await AsyncStorage.getItem("emerMyPhone")) || "";
+      setMyPhone(phone);
+      const raw = (await AsyncStorage.getItem("emerInvites")) || "[]";
+      const list = JSON.parse(raw);
       // Mock: show all invites regardless of number
-      const all = Array.isArray(list) ? list : []
-      setMyInvites(all)
+      const all = Array.isArray(list) ? list : [];
+      setMyInvites(all);
     } catch {
-      setMyInvites([])
+      setMyInvites([]);
     }
-  }, [])
+  }, []);
 
   useEffect(() => {
-    loadEmergencyContext()
-  }, [loadEmergencyContext])
+    loadEmergencyContext();
+  }, [loadEmergencyContext]);
 
   // Delete current (mock) trip
   const deleteTrip = async () => {
     try {
-      const tRaw = await AsyncStorage.getItem("activeTrip")
+      const tRaw = await AsyncStorage.getItem("activeTrip");
       if (tRaw) {
-        const t = JSON.parse(tRaw)
-        const histRaw = (await AsyncStorage.getItem("tripHistory")) || "[]"
-        let hist = []
-        try { hist = JSON.parse(histRaw) } catch { hist = [] }
+        const t = JSON.parse(tRaw);
+        const histRaw = (await AsyncStorage.getItem("tripHistory")) || "[]";
+        let hist = [];
+        try {
+          hist = JSON.parse(histRaw);
+        } catch {
+          hist = [];
+        }
         const completed = {
-          id: `${Date.now()}_${Math.random().toString(36).slice(2,7)}`,
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
           startPoint: "Unknown",
           endPoint: t?.destination || "Destination",
           destination: t?.destination || "Destination",
@@ -143,93 +168,111 @@ export default function Index() {
           efirCount: 0,
           sosCount: 0,
           status: "completed",
-        }
-        const next = [completed, ...(Array.isArray(hist) ? hist : [])].slice(0, 50)
-        await AsyncStorage.setItem("tripHistory", JSON.stringify(next))
+        };
+        const next = [completed, ...(Array.isArray(hist) ? hist : [])].slice(
+          0,
+          50
+        );
+        await AsyncStorage.setItem("tripHistory", JSON.stringify(next));
       }
     } catch {}
-    await AsyncStorage.removeItem("activeTrip")
-    setActiveTrip(null)
-  }
+    await AsyncStorage.removeItem("activeTrip");
+    setActiveTrip(null);
+  };
 
   // Helper: convert ms to time parts
   const msToParts = (ms) => {
-    const totalSeconds = Math.max(0, Math.floor(ms / 1000))
-    const days = Math.floor(totalSeconds / 86400)
-    const hours = Math.floor((totalSeconds % 86400) / 3600)
-    const minutes = Math.floor((totalSeconds % 3600) / 60)
-    const seconds = totalSeconds % 60
-    return { days, hours, minutes, seconds, totalMs: ms }
-  }
+    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+    const days = Math.floor(totalSeconds / 86400);
+    const hours = Math.floor((totalSeconds % 86400) / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    return { days, hours, minutes, seconds, totalMs: ms };
+  };
 
   // Realtime countdown to trip start
   useEffect(() => {
-    if (!activeTrip?.startDate) return
-    const target = new Date(activeTrip.startDate)
-    if (isNaN(target.getTime())) return
+    if (!activeTrip?.startDate) return;
+    const target = new Date(activeTrip.startDate);
+    if (isNaN(target.getTime())) return;
 
     // Store initial remaining time to compute percentage progress
-    const initialRemaining = Math.max(0, target.getTime() - Date.now()) || 1
-    initialRemainingRef.current = initialRemaining
+    const initialRemaining = Math.max(0, target.getTime() - Date.now()) || 1;
+    initialRemainingRef.current = initialRemaining;
 
     const tick = () => {
-      const remaining = Math.max(0, target.getTime() - Date.now())
-      setTimeLeft(msToParts(remaining))
-      const pct = Math.min(100, Math.max(0, ((initialRemainingRef.current - remaining) / initialRemainingRef.current) * 100))
-      setCountdownPercent(pct)
-    }
+      const remaining = Math.max(0, target.getTime() - Date.now());
+      setTimeLeft(msToParts(remaining));
+      const pct = Math.min(
+        100,
+        Math.max(
+          0,
+          ((initialRemainingRef.current - remaining) /
+            initialRemainingRef.current) *
+            100
+        )
+      );
+      setCountdownPercent(pct);
+    };
 
-    tick()
-    const id = setInterval(tick, 1000)
-    return () => clearInterval(id)
-  }, [activeTrip?.startDate])
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [activeTrip?.startDate]);
 
   // Handle dropdown navigation with proper state management
   const handleProfileNavigation = () => {
-    setMenuOpen(false)
+    setMenuOpen(false);
     setTimeout(() => {
-      router.push("/profile")
-    }, 150)
-  }
+      router.push("/profile");
+    }, 150);
+  };
 
   const handleSettingsNavigation = () => {
-    setMenuOpen(false)
+    setMenuOpen(false);
     setTimeout(() => {
-      router.push("/settings")
-    }, 150)
-  }
+      router.push("/settings");
+    }, 150);
+  };
 
   const handleLogoutAction = () => {
-    setMenuOpen(false)
+    setMenuOpen(false);
     setTimeout(() => {
-      handleLogout()
-    }, 150)
-  }
+      handleLogout();
+    }, 150);
+  };
 
   if (checkingAuth) {
     return (
       <SafeAreaView style={styles.container}>
         <StatusBar barStyle="light-content" backgroundColor="#1E40AF" />
       </SafeAreaView>
-    )
+    );
   }
 
   if (!isLoggedIn) {
     return (
       <SafeAreaView style={styles.container}>
         <StatusBar barStyle="light-content" backgroundColor="#1E40AF" />
-        <LinearGradient colors={["#1E40AF", "#3B82F6", "#60A5FA"]} style={styles.gradientContainer}>
+        <LinearGradient
+          colors={["#1E40AF", "#3B82F6", "#60A5FA"]}
+          style={styles.gradientContainer}
+        >
           <View style={styles.heroSection}>
             <View style={styles.logoContainer}>
               <Ionicons name="shield-checkmark" size={60} color="#fff" />
             </View>
             <Text style={styles.heroTitle}>RakshaSutra</Text>
-            <Text style={styles.heroSubtitle}>Your trusted companion for safe and secure journeys</Text>
+            <Text style={styles.heroSubtitle}>
+              Your trusted companion for safe and secure journeys
+            </Text>
 
             <View style={styles.featuresList}>
               <View style={styles.featureItem}>
                 <Ionicons name="location" size={20} color="#fff" />
-                <Text style={styles.featureText}>Real-time location tracking</Text>
+                <Text style={styles.featureText}>
+                  Real-time location tracking
+                </Text>
               </View>
               <View style={styles.featureItem}>
                 <Ionicons name="people" size={20} color="#fff" />
@@ -237,29 +280,40 @@ export default function Index() {
               </View>
               <View style={styles.featureItem}>
                 <Ionicons name="shield" size={20} color="#fff" />
-                <Text style={styles.featureText}>AI-powered safety monitoring</Text>
+                <Text style={styles.featureText}>
+                  AI-powered safety monitoring
+                </Text>
               </View>
             </View>
           </View>
 
           <View style={styles.authButtons}>
-            <Pressable style={styles.primaryButton} onPress={() => router.push("/login")}>
+            <Pressable
+              style={styles.primaryButton}
+              onPress={() => router.push("/login")}
+            >
               <Text style={styles.primaryButtonText}>Sign In</Text>
             </Pressable>
-            <Pressable style={styles.secondaryButton} onPress={() => router.push("/signup")}>
+            <Pressable
+              style={styles.secondaryButton}
+              onPress={() => router.push("/signup")}
+            >
               <Text style={styles.secondaryButtonText}>Create Account</Text>
             </Pressable>
           </View>
         </LinearGradient>
       </SafeAreaView>
-    )
+    );
   }
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#F9FAFB" />
       <TouchableWithoutFeedback onPress={() => menuOpen && setMenuOpen(false)}>
-        <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={styles.scrollContainer}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Header Section */}
           <View style={styles.header}>
             <View>
@@ -267,29 +321,32 @@ export default function Index() {
               <Text style={styles.userName}>{userName}</Text>
             </View>
             <View style={styles.profileSection}>
-              <Pressable 
-                onPress={() => setMenuOpen((v) => !v)} 
+              <Pressable
+                onPress={() => setMenuOpen((v) => !v)}
                 style={styles.profileButton}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 {userAvatar ? (
-                  <Image source={{ uri: userAvatar }} style={styles.profileAvatar} />
+                  <Image
+                    source={{ uri: userAvatar }}
+                    style={styles.profileAvatar}
+                  />
                 ) : (
                   <Ionicons name="person-circle" size={40} color="#3B82F6" />
                 )}
               </Pressable>
               {menuOpen && (
                 <View style={styles.dropdown}>
-                  <Pressable 
-                    style={styles.dropdownItem} 
+                  <Pressable
+                    style={styles.dropdownItem}
                     onPress={handleProfileNavigation}
                     hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
                   >
                     <Ionicons name="person" size={16} color="#1F2937" />
                     <Text style={styles.dropdownText}>Profile</Text>
                   </Pressable>
-                  <Pressable 
-                    style={styles.dropdownItem} 
+                  <Pressable
+                    style={styles.dropdownItem}
                     onPress={handleSettingsNavigation}
                     hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
                   >
@@ -297,13 +354,15 @@ export default function Index() {
                     <Text style={styles.dropdownText}>Settings</Text>
                   </Pressable>
                   <View style={styles.dropdownDivider} />
-                  <Pressable 
-                    style={styles.dropdownItem} 
+                  <Pressable
+                    style={styles.dropdownItem}
                     onPress={handleLogoutAction}
                     hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
                   >
                     <Ionicons name="log-out" size={16} color="#DC2626" />
-                    <Text style={[styles.dropdownText, { color: "#DC2626" }]}>Log out</Text>
+                    <Text style={[styles.dropdownText, { color: "#DC2626" }]}>
+                      Log out
+                    </Text>
                   </Pressable>
                 </View>
               )}
@@ -313,13 +372,21 @@ export default function Index() {
           {/* Trip content or empty state CTA */}
           {!activeTrip ? (
             <View style={styles.emptyStateCard}>
-              <LinearGradient colors={["#1E40AF", "#3B82F6"]} style={styles.emptyGradient}>
+              <LinearGradient
+                colors={["#1E40AF", "#3B82F6"]}
+                style={styles.emptyGradient}
+              >
                 <View style={styles.emptyHeader}>
                   <Ionicons name="airplane" size={28} color="#fff" />
                   <Text style={styles.emptyTitle}>Plan your next journey</Text>
                 </View>
-                <Text style={styles.emptySubtitle}>Start a new trip to enable tracking and safety insights.</Text>
-                <Pressable style={styles.ctaButton} onPress={() => router.push("/register")}> 
+                <Text style={styles.emptySubtitle}>
+                  Start a new trip to enable tracking and safety insights.
+                </Text>
+                <Pressable
+                  style={styles.ctaButton}
+                  onPress={() => router.push("/register")}
+                >
                   <Ionicons name="navigate" size={18} color="#1E40AF" />
                   <Text style={styles.ctaButtonText}>Start New Journey</Text>
                 </Pressable>
@@ -335,10 +402,16 @@ export default function Index() {
                     style={styles.safetyGradient}
                   >
                     <View style={styles.safetyHeader}>
-                      <Ionicons name="shield-checkmark" size={32} color="#fff" />
+                      <Ionicons
+                        name="shield-checkmark"
+                        size={32}
+                        color="#fff"
+                      />
                       <View>
                         <Text style={styles.safetyTitle}>Safety Score</Text>
-                        <Text style={styles.safetySubtitle}>You're traveling safely</Text>
+                        <Text style={styles.safetySubtitle}>
+                          You're traveling safely
+                        </Text>
                       </View>
                     </View>
 
@@ -353,7 +426,9 @@ export default function Index() {
                       lineCap="round"
                     >
                       {() => (
-                        <Text style={styles.safetyScore}>{`${safetyScore}%`}</Text>
+                        <Text
+                          style={styles.safetyScore}
+                        >{`${safetyScore}%`}</Text>
                       )}
                     </AnimatedCircularProgress>
                   </LinearGradient>
@@ -362,11 +437,20 @@ export default function Index() {
                 <View style={styles.safetyInfoCard}>
                   <View style={styles.safetyInfoHeader}>
                     <View style={styles.safetyInfoIcon}>
-                      <Ionicons name="information-circle" size={20} color="#1D4ED8" />
+                      <Ionicons
+                        name="information-circle"
+                        size={20}
+                        color="#1D4ED8"
+                      />
                     </View>
-                    <Text style={styles.safetyInfoTitle}>Safety score available once your trip starts</Text>
+                    <Text style={styles.safetyInfoTitle}>
+                      Safety score available once your trip starts
+                    </Text>
                   </View>
-                  <Text style={styles.safetyInfoText}>We'll begin calculating your safety metrics when tracking begins.</Text>
+                  <Text style={styles.safetyInfoText}>
+                    We'll begin calculating your safety metrics when tracking
+                    begins.
+                  </Text>
                 </View>
               )}
 
@@ -384,12 +468,19 @@ export default function Index() {
                     <Text style={styles.statusText}>Live</Text>
                   </View>
                 </View>
-                <Text style={styles.tripDestination}>{activeTrip.destination}</Text>
-                <Text style={styles.tripDate}>{tripHasStarted ? "Started:" : "Starts:"} {activeTrip.startDate}</Text>
+                <Text style={styles.tripDestination}>
+                  {activeTrip.destination}
+                </Text>
+                <Text style={styles.tripDate}>
+                  {tripHasStarted ? "Started:" : "Starts:"}{" "}
+                  {activeTrip.startDate}
+                </Text>
                 <View style={styles.tripStats}>
                   <View style={styles.statItem}>
                     <Ionicons name="people" size={16} color="#6B7280" />
-                    <Text style={styles.statText}>{activeTrip.emergencyContacts} contacts</Text>
+                    <Text style={styles.statText}>
+                      {activeTrip.emergencyContacts} contacts
+                    </Text>
                   </View>
                   <View style={styles.statItem}>
                     <Ionicons name="location" size={16} color="#6B7280" />
@@ -401,7 +492,10 @@ export default function Index() {
               {/* Trip Countdown (Mock Realtime) */}
               {activeTrip?.startDate ? (
                 <View style={styles.countdownCard}>
-                  <LinearGradient colors={["#8B5CF6", "#6366F1"]} style={styles.countdownGradient}>
+                  <LinearGradient
+                    colors={["#8B5CF6", "#6366F1"]}
+                    style={styles.countdownGradient}
+                  >
                     <View style={styles.countdownHeader}>
                       <Ionicons name="calendar" size={24} color="#fff" />
                       <Text style={styles.countdownTitle}>Trip Countdown</Text>
@@ -419,7 +513,9 @@ export default function Index() {
                       >
                         {() => (
                           <View style={styles.countdownCenter}>
-                            <Text style={styles.countdownDays}>{timeLeft.days}</Text>
+                            <Text style={styles.countdownDays}>
+                              {timeLeft.days}
+                            </Text>
                             <Text style={styles.countdownLabel}>days</Text>
                           </View>
                         )}
@@ -429,22 +525,39 @@ export default function Index() {
                         {timeLeft.totalMs > 0 ? (
                           <>
                             <View style={styles.timeRow}>
-                              <Text style={styles.timeNumber}>{String(timeLeft.hours).padStart(2, "0")}</Text>
+                              <Text style={styles.timeNumber}>
+                                {String(timeLeft.hours).padStart(2, "0")}
+                              </Text>
                               <Text style={styles.timeSep}>:</Text>
-                              <Text style={styles.timeNumber}>{String(timeLeft.minutes).padStart(2, "0")}</Text>
+                              <Text style={styles.timeNumber}>
+                                {String(timeLeft.minutes).padStart(2, "0")}
+                              </Text>
                               <Text style={styles.timeSep}>:</Text>
-                              <Text style={styles.timeNumber}>{String(timeLeft.seconds).padStart(2, "0")}</Text>
+                              <Text style={styles.timeNumber}>
+                                {String(timeLeft.seconds).padStart(2, "0")}
+                              </Text>
                             </View>
-                            <Text style={styles.timeCaption}>hours : minutes : seconds</Text>
+                            <Text style={styles.timeCaption}>
+                              hours : minutes : seconds
+                            </Text>
                           </>
                         ) : (
-                          <Text style={styles.startsNow}>Trip starting now</Text>
+                          <Text style={styles.startsNow}>
+                            Trip starting now
+                          </Text>
                         )}
 
                         <View style={styles.progressBar}>
-                          <View style={[styles.progressFill, { width: `${countdownPercent}%` }]} />
+                          <View
+                            style={[
+                              styles.progressFill,
+                              { width: `${countdownPercent}%` },
+                            ]}
+                          />
                         </View>
-                        <Text style={styles.countdownDate}>Starts on {activeTrip.startDate}</Text>
+                        <Text style={styles.countdownDate}>
+                          Starts on {activeTrip.startDate}
+                        </Text>
                       </View>
                     </View>
                   </LinearGradient>
@@ -466,20 +579,31 @@ export default function Index() {
                       "This will remove your active trip.",
                       [
                         { text: "Cancel", style: "cancel" },
-                        { text: "Delete", style: "destructive", onPress: deleteTrip },
+                        {
+                          text: "Delete",
+                          style: "destructive",
+                          onPress: deleteTrip,
+                        },
                       ]
                     )
                   }
                 >
-                  <View style={[styles.actionIcon, { backgroundColor: "#FEE2E2" }]}>
+                  <View
+                    style={[styles.actionIcon, { backgroundColor: "#FEE2E2" }]}
+                  >
                     <Ionicons name="trash" size={24} color="#DC2626" />
                   </View>
                   <Text style={styles.actionTitle}>Delete Trip</Text>
                   <Text style={styles.actionSubtitle}>Remove current</Text>
                 </Pressable>
               ) : (
-                <Pressable style={styles.actionCard} onPress={() => router.push("/register")}>
-                  <View style={[styles.actionIcon, { backgroundColor: "#EFF6FF" }]}>
+                <Pressable
+                  style={styles.actionCard}
+                  onPress={() => router.push("/register")}
+                >
+                  <View
+                    style={[styles.actionIcon, { backgroundColor: "#EFF6FF" }]}
+                  >
                     <Ionicons name="add-circle" size={24} color="#3B82F6" />
                   </View>
                   <Text style={styles.actionTitle}>New Trip</Text>
@@ -487,32 +611,41 @@ export default function Index() {
                 </Pressable>
               )}
 
-              <Pressable style={styles.actionCard} onPress={() => router.push("/contacts")}>
-                <View style={[styles.actionIcon, { backgroundColor: "#F0FDF4" }]}>
+              <Pressable
+                style={styles.actionCard}
+                onPress={() => router.push("/contacts")}
+              >
+                <View
+                  style={[styles.actionIcon, { backgroundColor: "#F0FDF4" }]}
+                >
                   <Ionicons name="people" size={24} color="#10B981" />
                 </View>
                 <Text style={styles.actionTitle}>Contacts</Text>
                 <Text style={styles.actionSubtitle}>Emergency list</Text>
               </Pressable>
 
-              <Pressable style={styles.actionCard} onPress={() => router.push("/emercontact")}>
-                <View style={[styles.actionIcon, { backgroundColor: "#E0E7FF" }]}>
+              <Pressable
+                style={styles.actionCard}
+                onPress={() => router.push("/emercontact")}
+              >
+                <View
+                  style={[styles.actionIcon, { backgroundColor: "#E0E7FF" }]}
+                >
                   <Ionicons name="shield" size={24} color="#4F46E5" />
                 </View>
                 <Text style={styles.actionTitle}>Emergency Center</Text>
                 <Text style={styles.actionSubtitle}>Invites & updates</Text>
               </Pressable>
 
-              <Pressable style={styles.actionCard} onPress={() => router.push("/safety-rules")}>
-                <View style={[styles.actionIcon, { backgroundColor: "#FEF3C7" }]}>
-                  <Ionicons name="shield" size={24} color="#F59E0B" />
-                </View>
-                <Text style={styles.actionTitle}>Safety Rules</Text>
-                <Text style={styles.actionSubtitle}>Configure alerts</Text>
-              </Pressable>
+              {/* Removed Safety Rules card as requested */}
 
-              <Pressable style={styles.actionCard} onPress={() => router.push("/history")}>
-                <View style={[styles.actionIcon, { backgroundColor: "#F3E8FF" }]}>
+              <Pressable
+                style={styles.actionCard}
+                onPress={() => router.push("/history")}
+              >
+                <View
+                  style={[styles.actionIcon, { backgroundColor: "#F3E8FF" }]}
+                >
                   <Ionicons name="time" size={24} color="#8B5CF6" />
                 </View>
                 <Text style={styles.actionTitle}>Trip History</Text>
@@ -526,15 +659,23 @@ export default function Index() {
             <Text style={styles.sectionTitle}>Safety Tips</Text>
             <View style={styles.tipCard}>
               <Ionicons name="bulb" size={20} color="#F59E0B" />
-              <Text style={styles.tipText}>Always share your trip details with trusted contacts before traveling</Text>
+              <Text style={styles.tipText}>
+                Always share your trip details with trusted contacts before
+                traveling
+              </Text>
             </View>
           </View>
 
           {/* Journeys where you're an Emergency Contact (mock: show all invites) */}
           <View style={styles.emerSection}>
             <View style={styles.emerHeader}>
-              <Text style={styles.sectionTitle}>Your Journeys as Emergency Contact</Text>
-              <Pressable style={styles.emerLink} onPress={() => router.push("/emercontact")}>
+              <Text style={styles.sectionTitle}>
+                Your Journeys as Emergency Contact
+              </Text>
+              <Pressable
+                style={styles.emerLink}
+                onPress={() => router.push("/emercontact")}
+              >
                 <Ionicons name="open" size={14} color="#4F46E5" />
                 <Text style={styles.emerLinkText}>Open Center</Text>
               </Pressable>
@@ -542,27 +683,60 @@ export default function Index() {
             {myInvites.length === 0 ? (
               <View style={styles.emerEmpty}>
                 <Ionicons name="mail-open" size={22} color="#9CA3AF" />
-                <Text style={styles.emerEmptyText}>No invites yet. Create one from Register.</Text>
+                <Text style={styles.emerEmptyText}>
+                  No invites yet. Create one from Register.
+                </Text>
               </View>
             ) : (
               <View style={{ gap: 10 }}>
                 {myInvites.slice(0, 3).map((inv) => (
-                  <Pressable key={inv.id} style={styles.emerCard} onPress={() => router.push("/emercontact")}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                      <Ionicons name="person-circle" size={20} color="#4F46E5" />
+                  <Pressable
+                    key={inv.id}
+                    style={styles.emerCard}
+                    onPress={() => router.push("/emercontact")}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 10,
+                      }}
+                    >
+                      <Ionicons
+                        name="person-circle"
+                        size={20}
+                        color="#4F46E5"
+                      />
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.emerTitle}>{inv?.sender?.name || "Traveler"} • {String(inv?.trip?.travelMode || "").toUpperCase()}</Text>
-                        <Text style={styles.emerSub}>{inv?.trip?.destination}</Text>
+                        <Text style={styles.emerTitle}>
+                          {inv?.sender?.name || "Traveler"} •{" "}
+                          {String(inv?.trip?.travelMode || "").toUpperCase()}
+                        </Text>
+                        <Text style={styles.emerSub}>
+                          {inv?.trip?.destination}
+                        </Text>
                       </View>
-                      <View style={[styles.emerBadge, inv.status === "accepted" ? styles.emerBadgeOk : styles.emerBadgePending]}>
+                      <View
+                        style={[
+                          styles.emerBadge,
+                          inv.status === "accepted"
+                            ? styles.emerBadgeOk
+                            : styles.emerBadgePending,
+                        ]}
+                      >
                         <Text style={styles.emerBadgeText}>{inv.status}</Text>
                       </View>
                     </View>
                   </Pressable>
                 ))}
                 {myInvites.length > 3 ? (
-                  <Pressable style={styles.emerMore} onPress={() => router.push("/emercontact")}>
-                    <Text style={styles.emerMoreText}>View all {myInvites.length} invites</Text>
+                  <Pressable
+                    style={styles.emerMore}
+                    onPress={() => router.push("/emercontact")}
+                  >
+                    <Text style={styles.emerMoreText}>
+                      View all {myInvites.length} invites
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -577,7 +751,7 @@ export default function Index() {
         <Text style={styles.sosButtonText}>SOS</Text>
       </Pressable>
     </SafeAreaView>
-  )
+  );
 }
 
 const styles = StyleSheet.create({
@@ -712,7 +886,7 @@ const styles = StyleSheet.create({
     position: "relative",
     right: 0,
     top: 12,
-    
+
     backgroundColor: "#fff",
     borderRadius: 12,
     paddingVertical: 8,
@@ -734,15 +908,15 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     minHeight: 44,
   },
-  dropdownText: { 
-    color: "#1F2937", 
-    fontSize: 15, 
+  dropdownText: {
+    color: "#1F2937",
+    fontSize: 15,
     fontWeight: "600",
     flex: 1,
   },
-  dropdownDivider: { 
-    height: 1, 
-    backgroundColor: "#F3F4F6", 
+  dropdownDivider: {
+    height: 1,
+    backgroundColor: "#F3F4F6",
     marginVertical: 6,
     marginHorizontal: 12,
   },
@@ -1174,4 +1348,4 @@ const styles = StyleSheet.create({
     marginTop: 2,
     letterSpacing: 1,
   },
-})
+});

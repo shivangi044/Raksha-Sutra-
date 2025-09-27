@@ -1,10 +1,10 @@
 // utils/api.js or root/api.js
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 
-export const API_BASE_URL = "http://10.189.173.126:8000/";
-
-
-// utils/api.js
+// Use API_BASE_URL from app.config.js, fallback to hardcoded for development
+export const API_BASE_URL = Constants.manifest?.extra?.API_BASE_URL || "http://192.168.29.239:8000";
+console.log('🌐 API Base URL:', API_BASE_URL);
 export async function loginUser(email, password) {
   const response = await fetch(`${API_BASE_URL}/auth/login`, {
     method: 'POST',
@@ -16,20 +16,62 @@ export async function loginUser(email, password) {
 
 // Django backend login (TokenAuthentication)
 export async function loginDjango(username, password) {
-  const res = await fetch(`${API_BASE_URL}/api/login/`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password }),
-  });
-  const text = await res.text();
-  let json;
-  try { json = JSON.parse(text); } catch { json = { raw: text }; }
-  if (!res.ok) {
-    const msg = json?.error || json?.detail || 'Invalid credentials';
-    throw new Error(msg);
+  const url = `${API_BASE_URL}/api/login/`;
+  console.log('🔐 Login attempt:', { url, username, passwordLength: password.length });
+  
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({ username, password }),
+    });
+    
+    const text = await res.text();
+    console.log('🔐 Login response status:', res.status);
+    console.log('🔐 Login response headers:', res.headers);
+    console.log('🔐 Login response text:', text);
+    
+    let json;
+    try { 
+      json = JSON.parse(text); 
+    } catch { 
+      json = { raw: text };
+      console.log('🔐 Failed to parse response as JSON'); 
+    }
+    
+    if (!res.ok) {
+      let msg = 'Invalid credentials';
+      
+      if (res.status === 400) {
+        msg = json?.error || json?.detail || json?.message || 'Bad request - check username/password format';
+      } else if (res.status === 401) {
+        msg = json?.error || json?.detail || json?.message || 'Invalid username or password';
+      } else if (res.status === 404) {
+        msg = 'Login endpoint not found - server configuration issue';
+      } else if (res.status >= 500) {
+        msg = 'Server error - please try again later';
+      } else {
+        msg = json?.error || json?.detail || json?.message || text || `HTTP ${res.status}`;
+      }
+      
+      console.log('🔐 Login failed:', msg);
+      throw new Error(msg);
+    }
+    
+    console.log('🔐 Login success:', json);
+    // Expected shape: { message, username, role, token }
+    return json;
+    
+  } catch (error) {
+    if (error.name === 'TypeError' && error.message.includes('Network request failed')) {
+      console.log('🔐 Network error - server might be down or URL incorrect');
+      throw new Error('Unable to connect to server. Check if Django server is running and URL is correct.');
+    }
+    throw error;
   }
-  // Expected shape: { message, username, role, token }
-  return json;
 }
 
 // Helper to build headers with optional DRF Token auth

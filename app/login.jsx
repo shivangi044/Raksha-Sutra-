@@ -3,16 +3,16 @@ import { useEffect, useState } from "react";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-    Animated,
-    Dimensions,
-    KeyboardAvoidingView,
-    Platform,
-    SafeAreaView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Animated,
+  Dimensions,
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { loginDjango } from "../utils/api";
 
@@ -45,21 +45,47 @@ export default function LoginScreen({ navigation }) {
     setErrorMsg("");
 
     try {
+      console.log("🔐 Starting login for username:", username.trim());
       const res = await loginDjango(username.trim(), password);
+      console.log("🔐 Login response received:", res);
+
       // Persist auth so Home (index.jsx) can detect logged-in state
       try {
-        if (res?.token) await AsyncStorage.setItem("authToken", res.token);
-        if (res?.username) await AsyncStorage.setItem("userName", res.username);
+        if (res?.token) {
+          await AsyncStorage.setItem("authToken", res.token);
+          console.log("🔐 Token saved successfully");
+        }
+        if (res?.username) {
+          await AsyncStorage.setItem("userName", res.username);
+          console.log("🔐 Username saved successfully");
+        }
         if (res?.role) {
           const profile = { role: res.role };
           await AsyncStorage.setItem("userProfile", JSON.stringify(profile));
+          console.log("🔐 Profile saved successfully");
         }
       } catch (storageErr) {
         console.warn("Failed to persist auth:", storageErr);
       }
+
+      console.log("🔐 Navigating to home...");
       router.replace("/");
     } catch (error) {
-      setErrorMsg(error.message || "Invalid credentials");
+      console.error("🔐 Login error:", error);
+      let errorMessage = "Invalid credentials";
+
+      // Show more specific error messages
+      if (error.message) {
+        if (error.message.toLowerCase().includes("network")) {
+          errorMessage = "Network error. Check your connection and server.";
+        } else if (error.message.toLowerCase().includes("unable to")) {
+          errorMessage = "Cannot connect to server. Please check your network.";
+        } else {
+          errorMessage = error.message;
+        }
+      }
+
+      setErrorMsg(errorMessage);
     } finally {
       setIsLoading(false);
     }
